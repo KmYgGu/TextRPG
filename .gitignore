@@ -1,0 +1,49 @@
+# 비밀 키
+.env
+
+# 개인 작업 파일
+.claude/
+data/backup/
+세계관소개.md
+수정기록.md
+인카운트_추가기록.md
+
+# 후보 고르기용 원본 (게임에 안 쓰임)
+art/candidates/
+art/ref/
+
+# 효과음 후보: 게임이 쓰는 것(js/sound.js R.SOUND_PICK)만 올린다
+sound/candidates/*
+!sound/candidates/armor_absorb_2.mp3
+!sound/candidates/battle_start_1.mp3
+!sound/candidates/choice_4.mp3
+!sound/candidates/codex_2.mp3
+!sound/candidates/coin_gain_1.mp3
+!sound/candidates/curse_1.mp3
+!sound/candidates/enemy_down_2.mp3
+!sound/candidates/equip_1.mp3
+!sound/candidates/flee_2.mp3
+!sound/candidates/gameover_3.mp3
+!sound/candidates/guard_4.mp3
+!sound/candidates/heal_4.mp3
+!sound/candidates/heartbeat_1.mp3
+!sound/candidates/hit_fist_2.mp3
+!sound/candidates/hit_weapon_1.mp3
+!sound/candidates/hurt_2.mp3
+!sound/candidates/item_get_4.mp3
+!sound/candidates/item_lost_4.mp3
+!sound/candidates/levelup_1.mp3
+!sound/candidates/locked_2.mp3
+!sound/candidates/magic_cast_3.mp3
+!sound/candidates/miss_2.mp3
+!sound/candidates/penalty_3.mp3
+!sound/candidates/persuade_4.mp3
+!sound/candidates/purify_3.mp3
+!sound/candidates/repair_2.mp3
+!sound/candidates/shop_open_4.mp3
+!sound/candidates/time_pass_4.mp3
+!sound/candidates/trade_1.mp3
+!sound/candidates/trait_2.mp3
+!sound/candidates/typing_1.mp3
+!sound/candidates/weapon_break_4.mp3
+!sound/candidates/win_1.mp3

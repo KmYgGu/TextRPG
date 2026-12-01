@@ -1,0 +1,177 @@
+// [수정 2026-11-26] 모험(길) + 이야기 팩. 작가 요청(t17): "스토리는 일종의 확장팩. 아무 스토리도 넣지 않으면 랜덤 인카운트만,
+// 스토리를 넣으면 일정 확률(난이도에 따라 초입 또는 성장한 뒤)로 그 스토리 라인을 타게 되는 것."
+// - 모든 판은 '모험'이다. s.adv = { packs: { 팩id: 'wait'|'in'|'done' }, cur: 지금 들어가 있는 팩, tries, steps, encs, xp, levels, loops }
+// - 길(data/wander.js 의 'wander:…' 장면)을 걷는 한 걸음(enc.step)마다, 켠 팩 중 아직 들어가지 않은 팩이 들어갈 확률을 굴린다.
+// - 팩의 결말(end)에 닿으면 결말 글을 보인 뒤 길로 돌아온다(R.leavePack). 죽음은 그대로 죽음.
+// - 팩 정의는 data/storypacks.js (R.addStoryPack). 이 파일은 화면을 모른다.
+(function (R) {
+  R.WANDER = null; R.STORYPACKS = {};
+  const PRE = 'wander:';
+  R.isWanderScene = (id) => typeof id === 'string' && id.startsWith(PRE);
+  // 길 장면을 R.SCENES 에 'wander:이름' 으로 놓는다(안쪽으로 가는 길에도 앞이름을 붙인다)
+  R.addWander = function (w) {
+    R.WANDER = w;
+    const link = (x) => (x && Object.prototype.hasOwnProperty.call(w.scenes, x) ? PRE + x : x);
+    for (const k in w.scenes) {
+      const sc = JSON.parse(JSON.stringify(w.scenes[k]));
+      (sc.choices || []).forEach(c => {
+        if (c.go) c.go = link(c.go);
+        if (c.chance) ['win', 'lose'].forEach(n => { c.chance[n] = link(c.chance[n]); });
+        if (c.battle) ['win', 'fled', 'talked', 'gone'].forEach(n => { c.battle[n] = link(c.battle[n]); });
+      });
+      R.SCENES[PRE + k] = sc;
+    }
+  };
+
+  // ── 이야기 팩 ──
+  // 난이도별 기본 문턱(팩에 gate 가 없을 때): early 처음부터 / mid 조금 자란 뒤 / late 많이 자란 뒤
+  R.PACK_DIFFICULTY = {
+    early: { name: '초반', gate: {} },
+    mid: { name: '중반', gate: { encs: 15, levels: 1 } },
+    late: { name: '후반', gate: { encs: 35, levels: 3 } }
+  };
+  R.addStoryPack = (p) => { R.STORYPACKS[p.id] = p; };
+  R.packScenes = (id) => { const P = R.STORYPACKS[id], C = P && R.CHAPTERS[P.chapter]; return C ? Object.keys(C.scenes) : []; };
+  const blankAdv = (packs, cur) => ({ packs, cur: cur || null, tries: {}, steps: 0, encs: 0, xp: 0, levels: 0, loops: 0 });
+  // 이야기 팩을 이미 탄 채로 시작(R.newGame 의 기본 — 1장 시험·편집기 '여기서 시험'·예전 저장이 이 모양)
+  R.storyAdv = () => { const id = Object.keys(R.STORYPACKS)[0]; return id ? blankAdv({ [id]: 'in' }, id) : blankAdv({}); };
+  R.packAdv = (id) => blankAdv({ [id]: 'in' }, id); // [수정 2026-11-26] 그 팩에 들어간 채(편집기 '여기서 시험'·시험용)
+  R.packOf = (scene) => Object.keys(R.STORYPACKS).find(id => R.packScenes(id).includes(scene)) || null;
+  // [수정 2026-11-26] 잠금(unlock): 팩 P.unlock 의 결말을 한 번이라도 본 적이 있어야(도감 기록 meta.ends 또는 meta.cleared) 새 모험에서 켤 수 있다
+  R.packUnlocked = function (id, meta) {
+    const P = R.STORYPACKS[id], U = P && P.unlock && R.STORYPACKS[P.unlock]; if (!P || !P.unlock) return true; if (!U || !meta) return false;
+    if ((meta.cleared || {})[P.unlock]) return true;
+    const C = R.CHAPTERS[U.chapter]; return !!C && Object.keys(C.ends || {}).some(e => (meta.ends || {})[e]);
+  };
+  // [수정 2026-11-26] 예전 저장 옮기기(R.advFromOld) 없앰 — 버전이 다른 저장은 버린다
+  const ng = R.newGame;
+  R.newGame = function (o, rnd) { o = o || {}; return ng(Object.assign({}, o, { with: Object.assign({ adv: o.adv || R.storyAdv() }, o.with) }), rnd); };
+  // 새 모험: packs = 켠 팩 id 목록. 길에서 시작한다
+  R.newAdventure = function (o, rnd) {
+    o = o || {}; const W = R.WANDER, packs = {};
+    (o.packs || []).filter(id => R.STORYPACKS[id]).forEach(id => { packs[id] = 'wait'; });
+    return R.newGame(Object.assign({}, o, { start: PRE + W.start, startTime: W.startTime, adv: blankAdv(packs) }), rnd);
+  };
+  R.packGate = (P) => P.gate || (R.PACK_DIFFICULTY[P.difficulty] || R.PACK_DIFFICULTY.early).gate;
+  R.packOpen = function (s, id) {
+    const P = R.STORYPACKS[id], g = R.packGate(P), a = s.adv;
+    if (P.after && a.packs[P.after] && a.packs[P.after] !== 'done') return false; // [수정 2026-11-26] after: 같은 판에 그 팩을 켰다면 그 팩을 마친 뒤에만
+    return !((g.day && R.dayOf(s) < g.day) || (g.encs && a.encs < g.encs) || (g.levels && a.levels < g.levels) || (g.xp && a.xp < g.xp));
+  };
+  // 한 걸음에 한 번: 들어갈 팩이 있으면 그 id. 확률 = base + ramp × (문턱을 넘은 뒤 굴린 횟수), 최대 max
+  R.rollPack = function (s, rnd) {
+    for (const id in s.adv.packs) {
+      const P = R.STORYPACKS[id]; if (!P || s.adv.packs[id] !== 'wait' || !R.packOpen(s, id)) continue;
+      const c = P.chance || {}, n = s.adv.tries[id] || 0, p = Math.min(c.max ?? 1, (c.base ?? 0.2) + (c.ramp ?? 0.1) * n);
+      s.adv.tries[id] = n + 1;
+      if (rnd() < p) return id;
+    }
+    return null;
+  };
+  R.enterPack = function (s, id) {
+    const P = R.STORYPACKS[id];
+    s.adv.packs[id] = 'in'; s.adv.cur = id; s.detour = null;
+    if (P.entryTimeTo) R.passTo(s, P.entryTimeTo);
+    s.dayOff = R.dayOf(s) - 1; // 팩 안의 '그날 몇 시'(timed)는 들어간 날을 1일째로 센다
+    s.notes.push({ t: `이야기가 시작된다 — ${P.name}`, k: 'good' });
+    R.enter(s, P.entry);
+  };
+  // 팩의 결말을 본 뒤 길로 돌아온다(모험은 이어진다)
+  R.leavePack = function (s) {
+    const id = s.adv && s.adv.cur; if (!id || s.mode !== 'end') return false;
+    const P = R.STORYPACKS[id], endId = s.end;
+    s.adv.packs[id] = 'done'; s.adv.cur = null; s.mode = 'scene'; s.end = null; s.detour = null; s.dayOff = 0;
+    if (endId) s.flags[`end_${id}_${endId}`] = true; // [수정 2026-11-26] 어느 결말로 마쳤는지(다음 팩이 읽는다. 예: end_village_castle)
+    s.notes.push({ t: `이야기를 마쳤다 — ${P.name}`, k: 'good' });
+    // [수정 2026-11-26] follows: 이 결말에서 바로 이어지는 팩이 켜져 있으면 길을 거치지 않고 곧장 들어간다(1장 '성으로 가는 길' → 2장)
+    const next = Object.keys(s.adv.packs).find(k => s.adv.packs[k] === 'wait' && ((R.STORYPACKS[k] || {}).follows || {})[id] && R.STORYPACKS[k].follows[id].includes(endId));
+    if (next) { R.enterPack(s, next); return true; }
+    R.enter(s, PRE + (P.returnTo || R.WANDER.after));
+    return true;
+  };
+  // [수정 2026-11-26] 팩을 마치지 않고 길로 돌아간다(장면의 go: '@pause'). 팩은 다시 '기다리는 중' — 나중에 또 확률로 시작된다(겪은 일은 그대로 남는다)
+  R.pausePack = function (s) {
+    const id = s.adv && s.adv.cur; if (!id) return R.enter(s, R.START_SCENE);
+    const P = R.STORYPACKS[id];
+    s.adv.packs[id] = 'wait'; s.adv.tries[id] = 0; s.adv.cur = null; s.detour = null; s.dayOff = 0;
+    s.notes.push({ t: `이야기가 길 저편으로 멀어졌다 — ${P.name}`, k: '' });
+    return R.enter(s, PRE + (P.returnTo || R.WANDER.after));
+  };
+  // 길을 한 걸음 걸을 때(enc.step) 팩을 굴린다
+  // [수정 2026-11-27] 작가: 인카운트를 굴리려고 매번 갈림길이 나오는 게 아쉽다 → 길에서 만난 일이 끝나면(@back) 갈림길 없이 곧장 다음 걸음을 굴린다.
+  // 걸음 하나(s.walk)에 이어 걷기는 R.WANDER.chain 번까지. 그 뒤나 아무 일도 없었을 때만 길 장면(계속 가기·샛길·쉬기)이 나온다.
+  const travel = R.travel;
+  let chaining = false;
+  R.travel = function (s, to, enc, rnd) {
+    if (s.adv && !s.adv.cur && enc && enc.step) {
+      if (!chaining) s.walk = { to, enc, left: (R.WANDER && R.WANDER.chain) || 0 }; // 선택지로 내디딘 새 걸음
+      s.adv.steps++; const id = R.rollPack(s, rnd || Math.random); if (id) { s.walk = null; return R.enterPack(s, id); }
+    }
+    return travel(s, to, enc, rnd);
+  };
+  // 인카운트: 팩 전용 인카운트는 그 팩 안에 있을 때만. 팩 안에서는 그 팩의 exclude 를 뺀다.
+  R.encAllowed = function (s, id) {
+    for (const k in R.STORYPACKS) {
+      const P = R.STORYPACKS[k];
+      if ((P.encounters || []).includes(id) && s.adv.cur !== k) return false;
+      if (s.adv.cur === k && (P.exclude || []).includes(id)) return false;
+    }
+    return true;
+  };
+  const pool = R.encPool;
+  R.encPool = (s, types) => { const p = pool(s, types); return s.adv ? p.filter(id => R.encAllowed(s, id)) : p; };
+  // 길에서 다 만나서 나올 것이 없으면 '한 바퀴' — 만남 기록을 비운다. once(한 판에 한 번) 인카운트는 기록을 남겨 다시 나오지 않게
+  const roll = R.rollEncounter;
+  R.rollEncounter = function (s, enc, rnd) {
+    if (!s.adv || !enc) return roll(s, enc, rnd);
+    if (!s.adv.cur && enc.force && !s.detour && !R.encPool(s, enc.types).length && Object.keys(s.met).length) {
+      const keep = {}; for (const id in s.met) if (R.ENCOUNTERS[id] && R.ENCOUNTERS[id].once) keep[id] = s.met[id];
+      s.met = keep; s.lastEnc = null; s.adv.loops++;
+    }
+    const key = roll(s, enc, rnd);
+    if (key) s.adv.encs++;
+    return key;
+  };
+  // [추가 2026-11-28] 길 위(이야기 팩 밖)에서만: 잠(rest)을 자면 그때를 적어 두고 이어 걷기를 멈춘다. 잠 없이 새벽을 넘기면 밤샘 — 기력 -1(없으면 체력 -1)
+  const applyBase = R.apply;
+  R.apply = function (s, e) {
+    const t0 = s.time;
+    applyBase(s, e);
+    if (!e || !s.adv || !(s.scene || '').length) return;
+    if (s.adv.cur && !(R.STORYPACKS[s.adv.cur] || {}).nights) return; // [수정 2026-11-28] 팩 안에서는 nights: true 인 팩만(2장)
+    if (e.rest) { s.sleptAt = s.time; s.walk = null; return; }
+    if (s.time <= t0) return;
+    const N = R.RULES.NO_SLEEP, DAY = 24 * 60, [hh, mm] = N.at.split(':').map(Number), dawn = hh * 60 + mm;
+    for (let d = Math.floor((t0 - dawn) / DAY) + 1; d * DAY + dawn <= s.time; d++) {
+      const at = d * DAY + dawn;
+      if (s.sleptAt !== undefined && s.sleptAt > at - N.window) continue;
+      s.notes.push({ t: '밤을 새웠다', k: 'bad' });
+      applyBase(s, s.en > 0 ? { en: -1 } : { hp: -1 });
+    }
+  };
+  const gx = R.gainXp, pick = R.pickLevel;
+  R.gainXp = function (s, n, rnd) { if (s.adv) s.adv.xp += n; return gx(s, n, rnd); };
+  R.pickLevel = function (s, id, rnd) { const ok = pick(s, id, rnd); if (ok && s.adv) s.adv.levels++; return ok; };
+  // 돌아갈 곳(detour)을 잃은 채 '@back' 을 만나면: 길 위라면 길로, 팩 안이라면 원래대로(1장 첫 장면)
+  const enter = R.enter;
+  R.enter = (s, id) => {
+    if (id === '@back' && s.walk && s.adv && !s.adv.cur && s.walk.left > 0 && s.detour === s.walk.to) { // 이어 걷기
+      const w = s.walk; w.left--; s.detour = null;
+      R.apply(s, { time: 60 }); // 한 시간쯤 더 걷는다
+      chaining = true;
+      try { return R.travel(s, w.to, w.enc, Math.random); } finally { chaining = false; }
+    }
+    if (!R.encOf(id)) s.walk = null; // 길 장면 등 다른 곳에 닿으면 걸음이 끝난다
+    const r = enter(s, id === '@back' && s.adv && !s.adv.cur && !s.detour && R.WANDER ? PRE + R.WANDER.hub : id);
+    if (s.adv && s.adv.cur && s.mode === 'end') s.adv.packs[s.adv.cur] = 'done'; // 결말에 닿으면 마친 것으로(길로 돌아가는 건 R.leavePack)
+    return r;
+  };
+  // 판 요약: 날짜 · 넘긴 만남 · 경험 · 성장 · 돈 · 팩 상태
+  const STATE = { wait: '기다리는 중', in: '진행 중', done: '마침' };
+  R.runSummary = function (s) {
+    const a = s.adv || blankAdv({});
+    const done = Math.max(0, (a.encs || 0) - (s.mode === 'dead' && R.encOf(s.scene) ? 1 : 0));
+    const packs = Object.keys(a.packs).map(id => `${(R.STORYPACKS[id] || { name: id }).name}: ${STATE[a.packs[id]]}`);
+    return [`${R.dayOf(s)}일째 · 넘긴 만남 ${done} · 얻은 경험 ${a.xp} · 성장 ${a.levels}번 · 돈 ${s.money}`, packs.length ? packs.join(' · ') : '이야기 팩 없음'].join(' · ');
+  };
+})(globalThis.RPG = globalThis.RPG || {});

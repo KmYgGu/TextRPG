@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>이야기 편집기</title>
+<link rel="stylesheet" href="/fx.css">
+<link rel="stylesheet" href="/tools/editor/editor.css">
+</head>
+<body>
+<header>
+  <strong>이야기 편집기</strong>
+  <nav id="tabs"></nav>
+  <span id="state" role="status"></span>
+  <button id="undo" title="되돌리기 (글 칸 밖에서 Ctrl+Z)">↶</button><button id="redo" title="다시 (Ctrl+Y)">↷</button>
+  <button id="play">여기서 시험</button>
+  <button id="save" class="main">저장 (Ctrl+S)</button>
+</header>
+<div id="body">
+  <aside id="side"></aside>
+  <main id="form"></main>
+  <aside id="tree"></aside>
+  <aside id="peek"></aside>
+</div>
+<div id="lists"></div>
+<input type="file" id="file" accept=".png,.jpg,.jpeg,.webp,.gif" hidden>
+<script src="/js/rules.js"></script>
+<script src="/js/time.js"></script>
+<script src="/data/art.js"></script>
+<script src="/data/common.js"></script>
+<script src="/data/gear.js"></script>
+<script src="/js/shop.js"></script>
+<script src="/js/chapter.js"></script>
+<script src="/js/encounter.js"></script>
+<script src="/js/inventory.js"></script>
+<script src="/js/gear.js"></script>
+<script src="/js/traits.js"></script>
+<script src="/js/state.js"></script>
+<script src="/js/battle.js"></script>
+<script src="/js/reach.js"></script>
+<script src="/js/sim.js"></script><!-- [수정 2026-11-26] 전투 시험: 상태 만들기·자동 모의실험 -->
+<script src="/js/companion.js"></script><script src="/data/companions.js"></script><!-- [추가 2026-11-28] 동행: 조건 with 검사 -->
+<script src="/js/validate.js"></script>
+<script src="/js/text-fx.js"></script>
+<script src="/js/view-text.js"></script>
+<script src="/tools/editor/flow.js"></script>
+<script src="/tools/editor/battletest.js"></script><!-- [수정 2026-11-26] '전투 시험' 탭 -->
+<script src="/tools/editor/raw.js"></script>
+<script src="/tools/editor/tree.js"></script>
+<script src="/tools/editor/script.js"></script>
+<script src="/tools/editor/editor.js"></script>
+</body>
+</html>

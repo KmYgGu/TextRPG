@@ -1,0 +1,476 @@
+// node tools/check.js — 데이터 검사 + 전투 모의실험 + 무작위 완주
+const path = require('path'), assert = require('assert');
+['js/rules.js', 'js/time.js', 'data/art.js', 'data/common.js', 'data/gear.js', 'js/shop.js', 'js/chapter.js', 'js/encounter.js', 'data/encounters.js', 'data/chapter1.js', 'data/chapter2.js', 'js/inventory.js', 'js/gear.js', 'js/traits.js', 'js/state.js', 'js/battle.js', 'js/reach.js', 'js/validate.js', 'js/codex.js', 'data/origins.js', 'js/text-fx.js', 'js/sim.js', 'js/wander.js', 'data/wander.js', 'data/storypacks.js', 'js/companion.js', 'data/companions.js'].forEach(f => require(path.join(__dirname, '..', f)));
+const R = globalThis.RPG, errs = [], E = (m) => errs.push(m);
+
+// ── 데이터 검사 ──
+R.validate().forEach(x => E((x.scene ? x.scene + ': ' : '') + x.msg));
+
+// 자동 시험은 결과 화면을 바로 넘긴다
+const raw = { act: R.act, startBattle: R.startBattle };
+R.act = (s, ...a) => { const v = raw.act(s, ...a); R.leaveBattle(s); return v; };
+R.startBattle = (s, ...a) => { raw.startBattle(s, ...a); R.leaveBattle(s); };
+// 시험용 주인공
+const PRE = { soldier: { weapon: 'sabre' }, herbalist: { weapon: 'sickle', agility: 1 }, mage: { weapon: 'staff' } };
+const NG = (k) => { const p = PRE[k]; return p ? R.newGame({ weapon: p.weapon, traits: p.agility ? { agility: 1 } : {} }) : R.newGame(); };
+
+// ── 전투 규칙 ──
+const start = (bg, enemy, rnd) => { const s = NG(bg); R.startBattle(s, { enemy, win: 'nightWin', fled: 'endForest', talked: 'nightTalked', gone: 'nightTalked' }, rnd || (() => 0)); return s; };
+{ // 빠른 쪽이 먼저, 느린 상대에게는 연달아
+  const s = start('herbalist', 'hagen'); R.ENEMIES.slow = { speed: 2 }; s.battle.id = 'slow'; s.battle.pT = 12; s.battle.eT = 30; assert.deepStrictEqual(R.turnOrder(s, 5), ['p', 'p', 'e', 'p', 'p']); delete R.ENEMIES.slow;
+}
+{ // 내구도가 다하면 부러지고, 그때 맨손·도망이 열린다
+  const s = start('soldier', 'hagen'); s.hp = 5; R.equipped(s, 'weapon').dur = 1; s.skills = [];
+  assert(!R.playerActions(s).some(a => a.id === 'fist')); assert(R.playerActions(s).some(a => a.id === 'flee'));
+  R.act(s, 'weapon', () => 0.99); assert.strictEqual(s.bag.length, 0); assert.strictEqual(R.equipped(s, 'weapon'), null);
+  assert(R.playerActions(s).some(a => a.id === 'fist') && R.playerActions(s).some(a => a.id === 'flee'));
+}
+{ // 기력 없는 맨손은 체력을 깎고, 체력 1이면 죽는다
+  const s = start('soldier', 'hagen'); s.bag = []; s.en = 0; s.hp = 1; R.act(s, 'fist', () => 0); assert.strictEqual(s.death, 'exhaust');
+}
+{ // 마력이 없으면 마법이 막힌다
+  const s = start('mage', 'hagen'); s.en = 0; assert(R.playerActions(s).find(a => a.id === 'skill:ember').blocked);
+}
+{ // 이기면 남은 것을 전부 가진다(돈은 최대 5)
+  const s = start('soldier', 'hagen'); s.money = 4; s.battle.hp = 1; s.battle.weapon.dur = 2; R.act(s, 'weapon');
+  assert.strictEqual(s.money, 5); assert(s.bag.some(w => w.id === 'greatsword' && w.dur === 2)); assert.strictEqual(R.count(s, 'tonic'), 1);
+}
+{ // 방어는 피해를 1 줄인다
+  const s = start('soldier', 'hagen', () => 0); const hp = s.hp; R.act(s, 'guard', () => 0); assert.strictEqual(hp - s.hp, 1);
+}
+
+{ // 칸이 차면 바닥에, 떠나면 사라진다. 같은 이름의 칸 보너스는 한 번만
+  const s = NG('soldier'); R.give(s, 'herb', 21); assert.strictEqual(s.bag.length, 8);
+  assert.strictEqual(R.give(s, 'herb', 1), 1); assert(!R.pickUp(s, s.ground[0].uid));
+  R.apply(s, { slots: { pocket: 2 } }); R.apply(s, { slots: { pocket: 2 } }); assert.strictEqual(R.bagCap(s), 10);
+  assert(R.pickUp(s, s.ground[0].uid)); assert.strictEqual(R.count(s, 'herb'), 22);
+  assert(R.drop(s, s.bag[8].uid)); R.choose(s, 0); assert.strictEqual(s.ground.length, 0);
+}
+{ // 칸을 늘려 주는 물건을 빼서 넘치게 되면 막는다
+  R.ITEMS.tbag = { name: '시험 가방', slots: 2 }; const s = NG('soldier'); R.give(s, 'tbag', 1); R.give(s, 'herb', 24);
+  assert.strictEqual(s.bag.length, 10); assert(!R.drop(s, s.bag.find(x => x.id === 'tbag').uid)); assert.strictEqual(s.bag.length, 10); delete R.ITEMS.tbag;
+}
+{ // 전투 중 장착·해제는 차례를 쓰지 않는다
+  const s = start('soldier', 'hagen'), w = s.bag[0].uid, T = s.battle.pT, E0 = s.battle.eT; R.toggleEquip(s, w);
+  assert(!R.playerActions(s).some(a => a.id === 'weapon')); R.toggleEquip(s, w); assert(R.playerActions(s).some(a => a.id === 'weapon'));
+  assert(s.battle.pT === T && s.battle.eT === E0 && s.mode === 'battle');
+}
+{ // 장착해야 칸이 느는 가방(새 부위). 벗어서 넘치면 막는다
+  R.ITEMS.tback = { name: '시험 배낭', equip: 'back', equipSlots: 4 }; const s = NG('soldier'); R.give(s, 'tback', 1);
+  assert.strictEqual(R.bagCap(s), 12); R.give(s, 'herb', 30); assert(!R.toggleEquip(s, s.equip.back)); assert.strictEqual(R.bagCap(s), 12); delete R.ITEMS.tback;
+}
+{ // 걸린 시간만큼만 흐르고, 시간대는 시각으로 정해진다
+  const s = NG('soldier'), at = (h) => { s.time = R.clock(h); return R.period(s).name; };
+  assert.deepStrictEqual(['03:59', '04:00', '07:59', '08:00', '11:59', '12:00', '17:59', '18:00', '23:59'].map(at), ['저녁', '새벽', '새벽', '낮', '낮', '점심', '점심', '저녁', '저녁']);
+  s.time = R.clock('08:00'); R.apply(s, { time: 60 }); assert.strictEqual(R.period(s).name, '낮'); R.apply(s, { time: 180 }); assert.strictEqual(R.period(s).name, '점심');
+  s.time = R.clock('23:00'); R.passTo(s, '05:00'); assert.strictEqual(s.time, R.clock('05:00', 2)); assert(R.between(s, '22:00', '06:00'));
+  s.time = R.clock('17:59'); R.enter(s, 'square'); assert.strictEqual(s.scene, 'square'); s.time = R.clock('18:00'); R.enter(s, 'square'); assert.strictEqual(s.scene, 'dusk');
+}
+
+{ // 차례 줄: 맨 앞이 실제 다음 차례이고, 차례를 마친 말은 맨 뒤로 간다
+  for (const bg in PRE) for (const en in R.ENEMIES) {
+    const s = start(bg, en); s.hp = 99; s.battle.hp = 99; s.en = 5; let guard = 0;
+    while (s.mode === 'battle' && guard++ < 12) {
+      const L = s.battle.log.length, q0 = R.turnQueue(s); assert.strictEqual(q0[0][0], R.turnOrder(s, 1)[0]); assert.strictEqual(q0.map(k => k[0]).join(), R.turnOrder(s, q0.length).join());
+      R.act(s, 'guard'); if (s.mode !== 'battle') break;
+      const own = s.battle.log.slice(L).find(l => l.n === s.battle.log[L].n); assert.strictEqual(own.q.join(), q0.slice(1).concat(q0[0]).join());
+    }
+  }
+}
+
+{ // 상인: 종류별 매입가
+  const v = (kind, id, x) => { R.SHOPS.tt = { kind, money: 9, stock: {} }; return R.sellPrice('tt', Object.assign({ id }, x)); };
+  assert.deepStrictEqual(['peddler', 'village', 'weapon', 'food', 'luxury'].map(k => v(k, 'herb')), [1, 1, 0, 0, 0]);       // 값 1
+  assert.deepStrictEqual(['peddler', 'village', 'weapon', 'food', 'luxury'].map(k => v(k, 'spear')), [1, 1, 2, 1, 2]);      // 값 2 무기
+  assert.deepStrictEqual(['peddler', 'village', 'weapon', 'food', 'luxury'].map(k => v(k, 'greatsword')), [2, 2, 3, 2, 4]); // 값 3 무기
+  assert.deepStrictEqual(['peddler', 'village', 'weapon', 'food', 'luxury'].map(k => v(k, 'candy')), [2, 2, 2, 3, 4]);      // 값 3 식량
+  assert.strictEqual(v('village', 'page'), 0); assert.strictEqual(v('luxury', 'candy', { noSell: true }), 0);
+}
+{ // 거래하면 양쪽 돈이 오가고, 상인 돈이 모자라거나 값이 0이면 못 판다
+  R.SHOPS.tt = { kind: 'village', money: 0, stock: { herb: 1 }, events: [{ if: { flag: 'x' }, money: 2 }] };
+  const s = NG('soldier'); s.money = 3; R.openShop(s, 'tt');
+  const sabre = s.bag[0]; assert.strictEqual(R.sellBlock(s, sabre), '사 줄 형편이 아님');
+  assert(R.buy(s, 'herb')); assert(!R.buy(s, 'herb')); assert.deepStrictEqual([s.money, s.shops.tt.money], [2, 1]);
+  assert(R.sell(s, sabre.uid)); assert.deepStrictEqual([s.money, s.shops.tt.money], [3, 0]); assert.strictEqual(R.equipped(s, 'weapon'), null);
+  R.give(s, 'page', 1); assert.strictEqual(R.sellBlock(s, s.bag.find(x => x.id === 'page')), '값이 안 됨');
+  s.flags.x = true; R.closeShop(s); R.openShop(s, 'tt'); R.openShop(s, 'tt'); assert.strictEqual(s.shops.tt.money, 2); // 형편 변화는 한 번만
+  R.apply(s, { shop: { tt: { money: -5 } } }); assert.strictEqual(s.shops.tt.money, 0); assert.strictEqual(s.notes.length, 0); // 숨김
+}
+{ // 고급 상인에게서 산 값 3짜리는 되팔 수 없고, 원래 가진 것과 섞이지 않는다
+  R.SHOPS.tt = { kind: 'luxury', money: 9, stock: { candy: null } }; const s = NG('soldier'); s.money = 3; R.give(s, 'candy', 1); R.openShop(s, 'tt'); assert(R.buy(s, 'candy'));
+  const c = s.bag.filter(x => x.id === 'candy'); assert.strictEqual(c.length, 2); assert.strictEqual(R.sellBlock(s, c.find(x => x.noSell)), '되팔 수 없음');
+  assert(R.sell(s, c.find(x => !x.noSell).uid)); assert.strictEqual(s.money, 4); s.money = 5; R.give(s, 'herb', 1);
+  R.SHOPS.tt = { kind: 'village', money: 9, stock: {} }; assert.strictEqual(R.sellBlock(s, s.bag.find(x => x.id === 'herb')), '돈주머니가 가득'); delete R.SHOPS.tt;
+}
+{ // 잠긴 선택지: 이 장에서 구할 수 있으면 보이고, 없으면 숨는다
+  const see = (s, scene, word) => { s.mode = 'scene'; s.scene = scene; const x = R.choices(s).find(x => x.c.t.includes(word)); return x ? (x.blocked ? '잠김' : '열림') : '숨김'; };
+  let s = NG('soldier');
+  assert.strictEqual(see(s, 'shop', '배합을 묻는다'), '잠김');            // 책장은 뒷골목에서 얻을 수 있다
+  assert.strictEqual(see(s, 'shop', '눈대중'), '잠김');                  // 수정초 1+2, 흑염석 구입 가능
+  assert.strictEqual(see(s, 'inn', '건더기'), '숨김');                   // 출신은 바꿀 수 없다
+  assert.strictEqual(see(s, 'inn', '귀띔'), '숨김');                     // 아직 여자를 못 만남(흐름 조건)
+  s.flags.metWoman = true; assert.strictEqual(see(s, 'inn', '귀띔'), '잠김');
+  s.flags.alleyDone = true; assert.strictEqual(see(s, 'inn', '귀띔'), '숨김');            // 뒷골목을 지나쳐 이제 알 길이 없다
+  assert.strictEqual(see(s, 'shop', '배합을 묻는다'), '숨김');
+  s = NG('soldier'); s.flags.wellDone = true; s.flags.forestDone = true; assert.strictEqual(see(s, 'shop', '눈대중'), '숨김'); // 수정초를 구할 곳이 없다
+  s = NG('soldier'); s.flags.wellDone = true; R.give(s, 'page', 1); assert.strictEqual(see(s, 'shop', '눈대중'), '숨김');   // 숲에서는 많아야 2줌
+}
+
+{ // 글 연출 표시
+  const P = (x, fx) => R.parseText(x, fx).map(x => (x.pause ? '|' : (x.fx || '-') + ':' + x.text)).join('/');
+  assert.strictEqual(P('가{떨림:나 다}라{멈춤}마'), '-:가/떨림:나 다/-:라/|/-:마'); assert.strictEqual(P('가{없는것:나}{괄호}'), '-:가{없는것:나}{괄호}');
+  assert.strictEqual(P('가{쿵:나}', '물결'), '물결:가/쿵:나'); assert.strictEqual(P('{constructor:나}'), '-:{constructor:나}'); assert.strictEqual(R.plainText('가{떨림:나}{멈춤}다'), '가나다');
+}
+{ // 결과 글의 긍정·부정
+  // [수정 2026-11-25] 시작이 여정(00:30)으로 바뀌어, 때가 바뀌는 알림을 보려면 예전 시작 시각 06:30 에 맞춘다
+  const s = NG('soldier'); s.time = R.clock('06:30'); s.hp = 3; s.notes = []; R.apply(s, { hp: -1, money: 1, item: { herb: 1, bread: 1 }, time: 120 }); R.apply(s, { item: { herb: -1 } });
+  assert.deepStrictEqual(s.notes.map(n => n.k), ['bad', 'good', 'good', 'good', '', 'bad']);
+}
+{ // [추가 2026-11-26] 선택의 결과는 고른 선택지 기록에(그 순간의 상태와 함께), 장면에 들어온 효과는 그 장면 기록에 — 다음 장면에 넘어가지 않는다(작가 요청 t-10)
+  R.SCENES.tmpA = { title: 'A', text: ['a'], choices: [{ t: '줍는다', do: { money: 1, time: 30 }, go: 'tmpB' }] };
+  R.SCENES.tmpB = { title: 'B', text: ['b'], on: { hp: -1 }, choices: [{ t: '돌아간다', go: 'tmpA' }] };
+  const s = NG('soldier'); s.money = 2; s.hp = 4; R.enter(s, 'tmpA'); R.choose(s, 0);
+  const [pick, sc] = s.log.slice(-2);
+  assert.deepStrictEqual([pick.pick, pick.notes.map(n => n.t), pick.at[4], pick.at[0]], ['줍는다', ['돈 +1'], 3, 4]);
+  assert.deepStrictEqual([sc.title, sc.notes.map(n => n.t), sc.at[0], s.money, s.hp, s.notes.length], ['B', ['체력 -1'], 3, 3, 3, 0]);
+  delete R.SCENES.tmpA; delete R.SCENES.tmpB;
+}
+
+{ // [추가 2026-11-26] 식량 조건·효과(food): 빵이 없어도 다른 식량으로 되고, 값싼 것부터 나간다
+  const s = R.newGame({ traits: {}, weapon: null }); assert.strictEqual(R.blockReason(s, { food: 1 }), '먹을 것 필요');
+  R.give(s, 'candy', 1); R.give(s, 'jelly', 1); assert.strictEqual(R.foodCount(s), 2); assert.deepStrictEqual(R.costNeed({ food: -1 }), { food: 1 });
+  R.apply(s, { food: -1 }); assert.deepStrictEqual([R.count(s, 'jelly'), R.count(s, 'candy')], [0, 1]); // 슬라임 조각(값 1)이 과자(값 3)보다 먼저
+  R.give(s, 'bread', 1); R.apply(s, { food: -1 }); assert.deepStrictEqual([R.count(s, 'bread'), R.count(s, 'candy')], [0, 1]);
+}
+{ // [추가 2026-11-26] 레벨업: 이긴 전투만 경험, 10이면 셋 중 하나, 이미 있는 특성은 한 단계 오름, 최대치는 늘 10, 넘친 경험은 이어짐, 예전 저장 옮기기
+  const X = R.RULES.XP; assert.strictEqual(X.max, 10);
+  const s = R.newGame({ traits: { cook: 1 }, weapon: null }); assert.strictEqual(s.xp, 0);
+  R.gainXp(s, 9, () => 0); assert.strictEqual(s.xp, 9); assert(!s.lvOffer);
+  R.gainXp(s, 3, () => 0); assert.strictEqual(s.xp, 2); assert.strictEqual(s.lvPending, 1); assert.strictEqual(s.lvOffer.length, 3);
+  assert(s.lvOffer.every(id => R.TRAITS[id].grow !== false)); assert(!s.lvOffer.some(id => ['fame', 'wanted', 'blessed', 'cursed'].includes(id)));
+  s.lvOffer = ['cook', 'night', 'lie']; assert(R.pickLevel(s, 'cook')); assert.strictEqual(R.baseLv(s, 'cook'), 2); assert.strictEqual(s.lvOffer, null); assert.strictEqual(s.lvPending, 0);
+  R.gainXp(s, 8, () => 0); assert.strictEqual(s.xp, 0); assert.strictEqual(s.lvPending, 1); assert.strictEqual(X.max, 10); // 두 번째도 10에서
+  const nw = s.lvOffer.find(id => !s.traits[id]); R.pickLevel(s, nw); assert.strictEqual(R.baseLv(s, nw), 1);
+  R.gainXp(s, 25, () => 0); assert.strictEqual(s.xp, 5); assert.strictEqual(s.lvPending, 2); R.pickLevel(s, s.lvOffer[0]); assert.strictEqual(s.lvPending, 1); assert.strictEqual(s.lvOffer.length, 3);
+  // 전투: 이기면 적의 경험(들개 1, 외눈 3), 도망은 0
+  const fight = (enemy, flee) => {
+    const g = R.newGame({ traits: {}, weapon: 'sabre' }); raw.startBattle(g, { enemy, win: 'square', fled: 'square', talked: 'square', gone: 'square' }, () => 0.5); let k = 0;
+    while (g.mode === 'battle' && k++ < 80) { g.hp = 5; g.en = 5; if (!flee) g.battle.hp = Math.min(g.battle.hp, 1); raw.act(g, flee ? 'flee' : 'weapon', () => (flee ? 0 : 0.99)); }
+    return g;
+  };
+  { const g = fight('dog'); assert.strictEqual(g.battle.result.kind, 'win'); assert.strictEqual(g.xp, 1); }
+  { const g = fight('hagen'); assert.strictEqual(g.battle.result.kind, 'win'); assert.strictEqual(g.xp, 3); }
+  { const g = fight('dog', true); assert.notStrictEqual(g.battle.result.kind, 'win'); assert.strictEqual(g.xp, 0); }
+  for (const id in R.ENEMIES) assert(Object.keys(R.ENEMIES[id].remains || {}).some(i => R.ITEMS[i].price > 0), '이겨도 팔 것이 없다: ' + id); // 이긴 전투는 늘 팔 것을 남긴다
+  for (const id in R.ENEMIES) assert(R.ENEMIES[id].hp <= 5, '적 체력 5 초과: ' + id);
+  // [수정 2026-11-26] 저장: 옮기기 없음 — 버전이 같으면 그대로, 다르면 버린다
+  { const cur = R.newGame(); assert.strictEqual(R.migrate(cur), cur); const old = R.copy(cur); old.v = R.RULES.SAVE_VERSION - 1; assert.strictEqual(R.migrate(old), null); }
+  assert.strictEqual(R.migrate({ v: 3 }), null); assert.strictEqual(R.migrate(null), null);
+}
+{ // 인카운트: 확률·타입·한 번만·돌아가기
+  const s = NG('soldier'); s.mode = 'scene';
+  assert.strictEqual(R.rollEncounter(s, { p: 0, types: ['town'] }, () => 0.5), null);
+  R.travel(s, 'square', { p: 1, types: ['town', 'beast'] }, () => 0); assert.strictEqual(R.encOf(s.scene), 'blackCat'); assert.strictEqual(s.detour, 'square'); // 마을 + 야생동물
+  R.enter(s, '@back'); assert.deepStrictEqual([s.scene, s.detour], ['square', null]);
+  assert.strictEqual(R.rollEncounter(s, { p: 1, types: ['town'] }, () => 0), null); // 바로 이어서는 안 나온다
+  assert(!R.encPool(s, ['town']).includes('blackCat')); assert(!R.encPool(s, ['town']).includes('kidReturn')); s.flags.kidFriend = true; assert(R.encPool(s, ['town']).includes('kidReturn'));
+  assert(R.encPool(s, ['forest']).every(id => R.ENCOUNTERS[id].types.includes('forest'))); assert(R.encPool(s, ['forest', 'field']).length > R.encPool(s, ['forest']).length);
+  for (const id in R.ENCOUNTERS) for (let i = 0; i < 30; i++) { // 모든 인카운트가 끝까지 이어진다
+    const g = NG(['soldier', 'herbalist', 'mage'][i % 3]); g.money = 3; R.give(g, 'bread', 1); g.detour = 'square'; R.enter(g, R.encKey(id, R.ENCOUNTERS[id].start)); let k = 0;
+    while (g.mode !== 'dead' && R.encOf(g.scene) && k++ < 120) { if (g.mode === 'battle') { const A = R.playerActions(g).filter(a => !a.blocked); R.act(g, A[Math.random() * A.length | 0].id); continue; } if (g.mode === 'shop') { R.closeShop(g); continue; } const c = R.choices(g).filter(x => !x.blocked); assert(c.length, id + ' ' + g.scene); R.choose(g, c[Math.random() * c.length | 0].i); }
+    assert(g.mode === 'dead' || g.scene === 'square', id + ' ' + g.scene + ' ' + g.mode);
+  }
+}
+
+{ // [수정 2026-11-26] 여정: '이름 모를 마을' 팩은 journey(밤길)에서 시작해 강제 인카운트 없이 06:30 에 도랑(ditch)에 닿는다(그 앞의 길은 모험의 길이 맡는다)
+  for (let i = 0; i < 50; i++) {
+    const s = R.newGame(); assert.strictEqual(s.scene, 'journey'); assert.strictEqual(s.adv.cur, 'village'); let k = 0;
+    while (s.mode !== 'dead' && s.scene !== 'ditch' && k++ < 50) { const c = R.choices(s).filter(x => !x.blocked); assert(c.length, '여정 ' + s.scene); R.choose(s, c[Math.random() * c.length | 0].i); }
+    assert.strictEqual(s.scene, 'ditch'); assert.strictEqual(s.time, R.clock('06:30')); assert.strictEqual(Object.keys(s.met).length, 0);
+  }
+  // [수정 2026-11-26] 도랑: 일부만 털린다 — 돈 5 → 1, 장착 안 한 지혈초 4 → 2(무작위 절반), 장착한 무기는 남는다
+  { const s = R.newGame({ weapon: 'sabre' }); s.money = 5; R.give(s, 'herb', 4); const w = R.gearOn(s).map(x => x.id);
+    assert.deepStrictEqual(w, ['sabre']); let k = 0;
+    while (s.scene !== 'ditch' && k++ < 20) R.choose(s, R.choices(s).find(c => !c.blocked).i);
+    assert.strictEqual(s.money, 1); assert.strictEqual(R.count(s, 'herb'), 2); assert.deepStrictEqual(R.gearOn(s).map(x => x.id), w); }
+}
+{ // 특성 뽑기: 2개, 서로 다르고, 반대끼리는 안 나온다. 무기는 후보 중 하나
+  const seenT = new Set(), seenW = new Set();
+  for (let i = 0; i < 3000; i++) {
+    const s = R.newGame(), k = Object.keys(s.traits); assert.strictEqual(k.length, 2); k.forEach(x => seenT.add(x)); seenW.add(s.bag[0].id);
+    R.TRAIT_PAIRS.forEach(p => assert(!p.every(x => k.includes(x)))); assert.deepStrictEqual([s.hp, s.en, s.money], [3, 3, 3]);
+  }
+  assert.strictEqual(seenT.size, 20); assert.strictEqual(seenW.size, R.RULES.START_WEAPONS.length);
+}
+{ // [수정 2026-11-28] 기술은 장착한 무기가 준다: 지팡이를 들면 내려치기+불씨, 벗으면 기술 없음(지니고 있으면 이름은 마력), 잃으면 기력
+  const s = R.newGame({ traits: {}, weapon: 'staff' }); assert.strictEqual(R.energyName(s), '마력'); assert.deepStrictEqual(R.skillsOf(s), ['smash', 'ember']);
+  R.toggleEquip(s, s.bag[0].uid); assert.strictEqual(R.skillsOf(s).length, 0); assert.strictEqual(R.energyName(s), '마력');
+  R.remove(s, s.bag[0]); assert.strictEqual(R.energyName(s), '기력');
+  assert.deepStrictEqual(R.skillsOf(R.newGame({ traits: {}, weapon: 'spear' })), ['thrust']);
+}
+{ // 기억: 칸을 넘으면 예전 것 하나를 잊고, 오래된 것일수록 잘 잊으며, 적은 것은 잊지 않는다
+  const K = Array.from({ length: 12 }, (_, i) => 'tk' + i); K.forEach(k => { R.KNOWLEDGE[k] = k; });
+  const lost = {}; for (let n = 0; n < 4000; n++) { const s = R.newGame({ traits: {}, weapon: null }); for (let i = 0; i < 6; i++) assert.strictEqual(R.learn(s, K[i], Math.random), null); const l = R.learn(s, K[6], Math.random); assert(l && l !== K[6] && !s.know[l]); lost[l] = (lost[l] || 0) + 1; }
+  assert(lost.tk0 > lost.tk2 && lost.tk2 > lost.tk5 && lost.tk5 > 0);
+  const s = R.newGame({ traits: { memory: 2 }, weapon: null }); assert.strictEqual(R.memCap(s), 10);
+  R.give(s, 'notebook', 1); R.learn(s, 'tk0', Math.random); assert(R.recordFact(s, 'tk0', 'item:notebook')); assert.strictEqual(R.count(s, 'notebook'), 0); assert(!R.recordFact(s, 'tk0', 'item:notebook'));
+  for (let i = 1; i < 12; i++) R.learn(s, K[i], () => 0); assert(s.know.tk0 && !s.know.tk1); assert.strictEqual(R.memList(s).length, 10);
+  R.give(s, 'bluethread', 1); s.en = 2; assert(R.recordFact(s, 'tk5', 'item:bluethread')); assert.strictEqual(s.en, 0); assert.strictEqual(R.count(s, 'bluethread'), 1); assert(R.recordWays(s).find(w => w.key === 'item:bluethread').block); // [수정 2026-11-28] 기억 각인 → 푸른 실 바늘
+  R.RULES.MEMORY.on = false; const u = R.newGame({ traits: {}, weapon: null }); K.forEach(k => R.learn(u, k, Math.random)); assert.strictEqual(Object.keys(u.know).length, 12); R.RULES.MEMORY.on = true;
+  K.forEach(k => { delete R.KNOWLEDGE[k]; });
+}
+{ // 특성의 효과와 성장
+  const s = R.newGame({ traits: { agility: 1, blessed: 2, cook: 1 }, weapon: 'sabre' }); assert.strictEqual(s.speed, 4); assert(Math.abs(R.chanceOf(s, { p: 0.5 }) - 0.6) < 1e-9);
+  assert.strictEqual(R.useOf(s, 'bread').hp, 2); assert.strictEqual(R.useOf(s, 'herb').hp, 2);
+  const g = R.newGame({ traits: { strength: 1 }, weapon: null }); R.useTrait(g, 'strength', 'a'); R.useTrait(g, 'strength', 'a'); assert.strictEqual(R.lv(g, 'strength'), 1); R.useTrait(g, 'strength', 'b'); assert.strictEqual(R.lv(g, 'strength'), 2); R.useTrait(g, 'lie', 'c'); assert.strictEqual(R.lv(g, 'lie'), 0);
+  R.apply(g, { trait: { wanted: 1 } }); assert.strictEqual(g.notes.slice(-1)[0].k, 'bad'); R.apply(g, { trait: { wanted: -3 } }); assert.strictEqual(R.lv(g, 'wanted'), 0);
+}
+{ // 명성이 오르면 수배가 그만큼 줄고, 축복과 저주는 서로를 지운다
+  const s = R.newGame({ traits: { wanted: 3 }, weapon: null }); R.apply(s, { trait: { fame: 2 } }); assert.deepStrictEqual([R.lv(s, 'fame'), R.lv(s, 'wanted')], [2, 1]); assert.deepStrictEqual(s.notes.slice(-2).map(n => n.k), ['good', 'good']);
+  R.apply(s, { trait: { fame: 2 } }); assert.deepStrictEqual([R.lv(s, 'fame'), R.lv(s, 'wanted')], [4, 0]); assert(!('wanted' in s.traits));
+  const u = R.newGame({ traits: { cursed: 1 }, weapon: null }); R.apply(u, { trait: { blessed: 2 } }); assert.deepStrictEqual([R.lv(u, 'blessed'), R.lv(u, 'cursed')], [1, 0]); R.apply(u, { trait: { cursed: 1 } }); assert.deepStrictEqual([R.lv(u, 'blessed'), R.lv(u, 'cursed')], [0, 0]);
+}
+{ // 거래를 마치고 나가도 수배가 오르지 않는다(들켰을 때만)
+  const src = require('fs').readFileSync(path.join(__dirname, '../js/view-shop.js'), 'utf8'); assert(!/나가기', false, leave\)/.test(src));
+}
+{ // 훔치기
+  R.SHOPS.tt = { kind: 'village', money: 1, stock: { herb: 1 } }; const s = R.newGame({ traits: { steal: 1 }, weapon: null }); R.openShop(s, 'tt');
+  assert.strictEqual(R.steal(s, 'herb', () => 0.99), false); assert.strictEqual(R.lv(s, 'wanted'), 1); assert.strictEqual(R.shopClosed(s, 'tt'), '문전박대'); assert.strictEqual(R.steal(s, 'herb', () => 0), null);
+  const u = R.newGame({ traits: { steal: 1 }, weapon: null }); R.openShop(u, 'tt'); assert.strictEqual(R.steal(u, 'herb', () => 0), true); assert.strictEqual(R.count(u, 'herb'), 1); delete R.SHOPS.tt;
+}
+
+{ // 전투가 끝나면 결과 화면에서 멈추고, 넘겨야 이야기로 간다. 적 도감
+  const B = { enemy: 'dog', win: 'dogWin', fled: 'dogFled', talked: 'dogTalked', gone: 'dogTalked' }, book = {};
+  const s = R.newGame({ traits: {}, weapon: 'sabre' }); raw.startBattle(s, B, () => 0.99); R.noteFoe(book, s); R.noteFoe(book, s); assert.deepStrictEqual([book.dog.seen, book.dog.kills, book.dog.info], [1, 0, 1]);
+  s.battle.hp = 1; s.battle.guard = false; raw.act(s, 'weapon', () => 0.99); assert.strictEqual(s.mode, 'result'); assert.strictEqual(s.battle.result.kind, 'win'); assert(s.battle.log.some(l => l.t.includes('송곳니'))); assert.strictEqual(R.count(s, 'fang'), 1);
+  R.noteFoe(book, s); R.noteFoe(book, s); assert.deepStrictEqual([book.dog.kills, book.dog.info], [1, 4]); assert(R.foeFacts('dog').length > 4);
+  assert(!raw.act(s, 'weapon')); assert(R.leaveBattle(s)); assert.deepStrictEqual([s.mode, s.scene, s.battle], ['scene', 'dogWin', null]);
+  const u = R.newGame({ traits: {}, weapon: null }); u.hp = 1; raw.startBattle(u, B, () => 0.5); u.hp = 1; u.en = 0; if (u.mode === 'battle') raw.act(u, 'fist', () => 0.5); assert.strictEqual(u.battle.result.kind, 'lose'); assert.strictEqual(u.mode, 'result'); R.leaveBattle(u); assert.strictEqual(u.mode, 'dead'); assert(u.death);
+  { // [수정 2026-11-26] 편집기 '전투 시험': 설정대로 상태가 만들어지고, 진짜 엔진으로 끝까지 싸우며, 최대값을 되돌린다
+    const cfg = { enemy: 'dog', hp: 3, en: 1, maxHp: 7, maxEn: 6, money: 2, traits: { strength: 2, nope: 3 }, gear: [{ id: 'sabre', dur: 2, affix: 'strong', curse: 'heavy' }, { id: 'vest', dur: 3 }], items: { herb: 2, bread: 1 } };
+    R.withTestMax(cfg, () => {
+      const t = R.battleTestState(cfg);
+      assert.deepStrictEqual([t.hp, t.en, t.money, t.traits.strength, t.traits.nope], [3, 1, 2, 2, undefined]);
+      const w = R.equipped(t, 'weapon'), a = R.equipped(t, 'armor');
+      assert.deepStrictEqual([w.id, w.dur, w.affix, w.curse, a.id, a.dur, R.count(t, 'herb'), R.count(t, 'bread')], ['sabre', 2, 'strong', 'heavy', 'vest', 3, 2, 1]);
+      const b = R.startBattleTest(Object.assign({}, cfg, { hp: 7 }), () => 0.5); assert(b.battle && b.hp > 4 && b.hp <= 7); // 최대 7까지 채워진 채 시작(상대가 먼저 칠 수 있다)
+    });
+    assert.strictEqual(R.RULES.MAX.hp, 5);
+    const o = R.simBattle(cfg, 20); assert.strictEqual(o.win + o.lose + o.fled + o.talked + o.gone, 20); assert.strictEqual(R.RULES.MAX.hp, 5);
+  }  { // [수정 2026-11-26] 큰 이득 인카운트: 단서대로 고르면 크게 얻고, 욕심을 내면 잃는다
+    const at = (id, sc) => { const s = R.newGame({ traits: {}, weapon: 'sabre' }); s.detour = R.START_SCENE; s.money = 5; R.give(s, 'bread', 1); R.enter(s, R.encKey(id, sc)); return s; };
+    const go = (s, ...ts) => ts.forEach(t => { const x = R.choices(s).find(x => x.c.t.includes(t)); assert(x && !x.blocked, `${s.scene}: '${t}' 없음`); R.choose(s, x.i, () => 0.5); });
+    const has = (s, id, affix) => s.bag.some(x => x.id === id && (!affix || x.affix === affix));
+    let s = at('shrineBowls', 'shrine'); go(s, '글을 읽는다', '손을 씻는다', '동전 한 닢을 놓는다'); assert(has(s, 'shrineblade', 'lucky')); go(s, '절하고'); assert.strictEqual(s.scene, R.START_SCENE);
+    s = at('shrineBowls', 'shrine'); const hp0 = s.hp; go(s, '한 줌 쥔다'); assert(s.hp < hp0 && !has(s, 'shrineblade'));
+    s = at('limpingMan', 'call'); go(s, '붕대부터', '몇 명이지', '버드나무로'); assert(has(s, 'chain', 'sturdy') && s.money === 5 && R.count(s, 'firepot') === 1);
+    s = at('limpingMan', 'call'); go(s, '언덕 너머로', '돈을 내려놓는다'); assert.strictEqual(s.money, 2);
+    s = at('maskTrader', 'stall'); go(s, '해치지 않소', '따뜻한 꾸러미'); assert(s.lvOffer && s.lvOffer.length === 3 && s.lvPending === 1);
+    s = at('maskTrader', 'stall'); go(s, '소매에 넣는다'); assert.strictEqual(R.lv(s, 'cursed'), 1);
+    s = at('trollBridge', 'under'); go(s, '구름이 달을', '무딘 칼'); assert(has(s, 'trollblade', 'strong'));
+    s = at('trollBridge', 'under'); go(s, '구름이 달을', '회색 망토'); assert(has(s, 'mosscloak', 'swift'));
+    s = at('trollBridge', 'under'); go(s, '구름이 달을', '둘 다'); assert(!has(s, 'trollblade') && !has(s, 'mosscloak'));
+    s = at('oldMaster', 'meet'); go(s, '배우겠다', '막는다', '거리를', '물러서서'); assert.deepStrictEqual([R.lv(s, 'strength'), R.lv(s, 'agility'), s.xp], [1, 1, 3]);
+    s = at('oldMaster', 'meet'); go(s, '배우겠다', '먼저 친다', '머리를', '거리를', '물러서서'); assert.deepStrictEqual([R.lv(s, 'strength'), R.lv(s, 'agility')], [1, 0]);
+  }
+  { // [수정 2026-11-26] 모험과 이야기 팩(작가 요청 t17): 팩 없이는 마을에 닿지 않고, 팩을 켜면 언젠가 들어가며, 결말 뒤에는 길로 돌아온다
+    const P = R.STORYPACKS.village, village = new Set(R.packScenes('village')), once = Object.keys(R.ENCOUNTERS).filter(id => R.ENCOUNTERS[id].once);
+    assert(village.has('ditch') && village.has('square') && once.length === 5);
+    const rng = (seed) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const walk = (s, rnd, steps, each) => {
+      for (let step = 0; step < steps && s.mode !== 'dead'; step++) {
+        if (each && each(s) === false) return;
+        if (s.mode === 'battle') { let k = 0; while (s.mode === 'battle' && k++ < 100) R.act(s, R.simSmart(s), rnd); assert(s.mode !== 'battle', '전투가 끝나지 않음'); continue; }
+        if (s.mode === 'shop') { R.closeShop(s); continue; }
+        if (s.mode === 'end') { assert(R.leavePack(s), '결말에서 길로 돌아가지 못함'); continue; }
+        assert.strictEqual(s.mode, 'scene', '모르는 상태 ' + s.mode);
+        if (s.lvOffer && s.lvOffer.length) { R.pickLevel(s, s.lvOffer[Math.floor(rnd() * s.lvOffer.length)], rnd); continue; }
+        const cs = R.choices(s).filter(x => !x.blocked); assert(cs.length, '막힘: ' + s.scene);
+        assert(R.choose(s, cs[Math.floor(rnd() * cs.length)].i, rnd));
+      }
+    };
+    // 1) 팩 없는 모험: 마을 장면·마을 인카운트가 나오지 않고, 큰 이득 인카운트는 한 판에 한 번, 막히지 않는다
+    let encs = 0, lv = 0;
+    for (let run = 0; run < 30; run++) {
+      const rnd = rng(run * 7919 + 1), s = R.newAdventure({ packs: [] }, rnd); assert(R.isWanderScene(s.scene) && s.checkpoint && !s.adv.cur);
+      walk(s, rnd, 500, (t) => {
+        assert(!village.has(t.scene), '팩 없이 마을 장면: ' + t.scene);
+        const e = R.encOf(t.scene); assert(!e || !P.encounters.includes(e), '팩 없이 마을 인카운트: ' + e);
+        once.forEach(id => assert(!(t.met[id] > 1), '한 판에 두 번: ' + id));
+      });
+      if (s.mode === 'dead') { const r = R.retry(s); assert(r.adv && R.isWanderScene(r.scene)); }
+      encs += s.adv.encs; lv += s.adv.levels; assert(/넘긴 만남 \d+/.test(R.runSummary(s)));
+    }
+    assert(encs > 200 && lv > 0, `길 만남 ${encs}, 성장 ${lv}`);
+    // 2) 마을 팩을 켠 모험: 들어가기 전엔 마을 것이 없고, 언젠가 들어가며(초반 팩), 안에서 막히지 않고, 결말 뒤엔 길로 돌아와 다시 들어가지 않는다
+    let entered = 0, ended = 0;
+    for (let run = 0; run < 40; run++) {
+      const rnd = rng(run * 104729 + 7), s = R.newAdventure({ packs: ['village'] }, rnd); let steps = 0;
+      walk(s, rnd, 1500, (t) => {
+        if (t.adv.packs.village === 'wait') { assert(!village.has(t.scene), '들어가기 전 마을 장면'); const e = R.encOf(t.scene); assert(!e || !P.encounters.includes(e), '들어가기 전 마을 인카운트 ' + e); if (R.isWanderScene(t.scene)) steps++; }
+        if (t.adv.packs.village === 'done' && !t.adv.cur) { assert(!village.has(t.scene), '마친 뒤 마을 장면: ' + t.scene); ended += t.scene === 'wander:after' ? 1 : 0; }
+      });
+      if (s.adv.packs.village !== 'wait') entered++;
+      else assert(s.mode === 'dead', '마을 팩에 끝내 들어가지 못함');
+    }
+    assert(entered >= 30, '마을 팩에 들어간 판 ' + entered);
+    // 3) 팩 들어가기·결말·돌아오기(정해 놓고)
+    { const s = R.newAdventure({ packs: ['village'] }, () => 0.5); s.adv.tries.village = 10; R.choose(s, 0, () => 0.01);
+      assert.deepStrictEqual([s.scene, s.adv.cur, s.adv.packs.village], ['journey', 'village', 'in']); assert.strictEqual(R.period(s).name, '저녁'); assert.strictEqual(s.time % 1440, R.clock('00:30'));
+      const day = R.dayOf(s); while (s.scene !== 'ditch') R.choose(s, 0); assert.strictEqual(s.time, R.clock('06:30', day));
+      R.choose(s, R.choices(s).find(x => x.c.go === 'square').i, () => 0.99); assert.strictEqual(s.scene, 'square', '팩 안의 그날(timed)이 들어간 날부터 세어지지 않음');
+      const endId = Object.keys(R.CHAPTERS[0].scenes).find(k => R.SCENES[k].end === 'castle'); R.enter(s, endId);
+      assert.deepStrictEqual([s.mode, s.adv.packs.village], ['end', 'done']); assert(R.leavePack(s));
+      assert.deepStrictEqual([s.mode, s.scene, s.adv.cur, s.end], ['scene', 'wander:after', null, null]);
+      for (let i = 0; i < 20; i++) { R.choose(s, 0, () => 0.01); R.closeShop(s); if (s.mode !== 'scene' || !R.isWanderScene(s.scene)) break; } assert(!village.has(s.scene)); }
+    // 4) 문턱(중반·후반 팩)과 확률이 오르는 것
+    { R.STORYPACKS.tmp = { id: 'tmp', name: '시험', difficulty: 'mid', chance: { base: 0, ramp: 0.5, max: 1 }, entry: 'journey' };
+      const s = R.newAdventure({ packs: ['tmp'] }, () => 0.5); assert(!R.packOpen(s, 'tmp')); s.adv.encs = 15; s.adv.levels = 1; assert(R.packOpen(s, 'tmp'));
+      assert.strictEqual(R.rollPack(s, () => 0.4), null); assert.strictEqual(R.rollPack(s, () => 0.4), 'tmp'); delete R.STORYPACKS.tmp; }
+    // 5) [수정 2026-11-26] 예전 저장(10, 떠돌이 포함)은 옮기지 않고 버린다
+    { const o = R.copy(R.newAdventure({ packs: [] })); o.v = 10; o.wander = { encs: 7 }; assert.strictEqual(R.migrate(o), null); }
+  }
+
+  { // [추가 2026-11-26] 2장 '목적지가 없는 길'(t-9): 카드 묶음·가명·잠금·이어짐·시작 갈림·횃불의 길 판정·멈춤(@pause)·막힘 없음
+    const rng = (seed) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const D = R.DECKS.deshTest; assert(D.cards.length === 20 && D.n === 5 && R.DECKS.rumorSrc.n === 4);
+    const orders = new Set();
+    for (let i = 0; i < 30; i++) { const s = R.newGame({ adv: R.packAdv('aimlessRoad') }); R.deal(s, 'deshTest'); const h = s.decks.deshTest; assert(h.length === 5 && new Set(h).size === 5 && h.every(c => D.cards.includes(c))); orders.add(h.join()); }
+    assert(orders.size > 20, '시험 순서가 무작위가 아님');
+    assert(R.ALIASES.length >= 12 && R.ALIASES.every(a => (a.charCodeAt(a.length - 1) - 0xAC00) % 28 === 0), '가명은 끝 글자에 받침이 없어야(는·가·를)');
+    { const s = R.newGame(); assert(R.ALIASES.includes(s.alias)); assert.strictEqual(R.say(s, '{가명}가 웃었다'), s.alias + '가 웃었다'); }
+    // 잠금: 마을을 어떤 결말로든 한 번 끝내야 켤 수 있다
+    assert(R.packUnlocked('village', {}) && !R.packUnlocked('aimlessRoad', { ends: {} }) && R.packUnlocked('aimlessRoad', { ends: { serve: 1 } }) && R.packUnlocked('aimlessRoad', { ends: {}, cleared: { village: 1 } }));
+    // after: 같은 판에 마을을 켰으면 마을을 마친 뒤에만 / follows: '성으로 가는 길'로 마치면 곧장 2장
+    { const s = R.newAdventure({ packs: ['village', 'aimlessRoad'] }); s.adv.encs = 99; s.adv.levels = 9; assert(!R.packOpen(s, 'aimlessRoad'));
+      R.enterPack(s, 'village'); s.flags.metWoman = true; R.enter(s, Object.keys(R.CHAPTERS[0].scenes).find(k => R.SCENES[k].end === 'castle')); assert(R.leavePack(s));
+      assert.deepStrictEqual([s.adv.packs.village, s.adv.cur, s.scene], ['done', 'aimlessRoad', 'ar_aStart']); R.choose(s, 0); assert(s.flags.end_village_castle && s.flags.arWithHer && s.decks.deshTest.length === 5 && s.scene === 'ar_aInn');
+      const s2 = R.newAdventure({ packs: ['village', 'aimlessRoad'] }); R.enterPack(s2, 'village'); R.enter(s2, Object.keys(R.CHAPTERS[0].scenes).find(k => R.SCENES[k].end === 'road')); R.leavePack(s2);
+      assert(s2.adv.cur === null && s2.adv.packs.aimlessRoad === 'wait'); }
+    // 1장: 횃불의 길로 들어갈 때 그녀가 마을에 있었는가(warned) — 모든 길이 둘 중 하나를 남긴다
+    for (const id of Object.keys(R.CHAPTERS[0].scenes)) for (const c of R.SCENES[id].choices || []) if (c.go === 'betray' || c.go === 'endServe') {
+      const saw = [].concat((c.do || {}).flag || []).includes('deshSawServe'), away = [].concat((c.do || {}).flag || []).includes('deshAwayServe');
+      if (id === 'betray') continue; assert(saw !== away && (saw ? (c.show || {}).flag === 'warned' : (c.show || {}).not === 'warned'), '횃불의 길 판정: ' + id); }
+    // 시작별 무작위 완주
+    const tests = new Set(D.cards), START = {
+      castle: { end_village_castle: 1, metWoman: 1, warned: 1 }, seen: { end_village_serve: 1, deshSawServe: 1, metWoman: 1, warned: 1 }, away: { end_village_serve: 1, deshAwayServe: 1, metWoman: 1 },
+      forest: { end_village_forest: 1 }, road: { end_village_road: 1, metWoman: 1 }, roadT: { end_village_road: 1, metWoman: 1, T: 1 }, none: {} };
+    const tally = {};
+    for (const k in START) for (let run = 0; run < 120; run++) {
+      const rnd = rng(run * 7907 + k.length * 131 + 3), s = R.newGame({ adv: R.packAdv('aimlessRoad') }, rnd); s.hp = R.RULES.MAX.hp;
+      for (const f in START[k]) if (f !== 'T') s.flags[f] = true; if (START[k].T) s.trust.destaf = 2;
+      R.enter(s, 'ar_start'); const seen = [], gotT = [];
+      for (let step = 0; step < 400; step++) {
+        if (s.mode === 'dead' || s.mode === 'end' || !s.adv.cur) break;
+        if (s.mode === 'battle') { let n = 0; while (s.mode === 'battle' && n++ < 100) R.act(s, R.simSmart(s), rnd); continue; }
+        if (s.mode === 'shop') { R.closeShop(s); continue; }
+        if (s.lvOffer && s.lvOffer.length) { R.pickLevel(s, s.lvOffer[0], rnd); continue; }
+        seen.push(s.scene); if (tests.has(s.scene)) gotT.push(s.scene);
+        const cs = R.choices(s).filter(x => !x.blocked); assert(cs.length, '2장 막힘: ' + s.scene);
+        R.choose(s, cs[Math.floor(rnd() * cs.length)].i, rnd);
+      }
+      const r = s.mode === 'end' ? s.end : s.mode === 'dead' ? 'dead' : !s.adv.cur ? 'pause' : '미완:' + s.scene;
+      assert(!r.startsWith('미완'), `2장 ${k} 끝나지 않음 ${s.scene}`); (tally[k] = tally[k] || {})[r] = (tally[k][r] || 0) + 1;
+      if (k === 'seen') assert(!seen.includes('ar_meet') && !gotT.length && r !== 'gateTwo' && r !== 'bread', '그녀가 본 횃불의 길인데 동행함');
+      if (k === 'castle' && seen.includes('ar_aFoot')) assert(new Set(gotT).size === 5, '시험은 다섯 개');
+      if (r === 'pause') assert(s.adv.packs.aimlessRoad === 'wait' && s.adv.tries.aimlessRoad === 0 && R.isWanderScene(s.scene));
+      if (r === 'gateTwo') assert((s.trust.deshTest || 0) >= 5);
+    }
+    assert(tally.castle.gateTwo && tally.castle.bread, '2장 동행: 합격·탈락이 모두 나와야 ' + JSON.stringify(tally.castle));
+    assert(tally.none.pause && tally.none.gateAlone, '혼자: 멈춤과 도착이 모두 나와야 ' + JSON.stringify(tally.none));
+    assert(tally.away && Object.keys(tally.roadT).some(e => e === 'gateTwo' || e === 'bread'), '다시 만남');
+    // 소문을 못 들으면 멈추고, 세 번째로 들어오면 소문을 반드시 듣는다
+    { const s = R.newAdventure({ packs: ['aimlessRoad'] }); R.enterPack(s, 'aimlessRoad'); R.enter(s, 'ar_miss'); R.choose(s, R.choices(s)[0].i);
+      assert(s.flags.arMiss1 && !s.adv.cur && s.adv.packs.aimlessRoad === 'wait'); R.enterPack(s, 'aimlessRoad'); assert.strictEqual(s.scene, 'ar_again');
+      R.enter(s, 'ar_miss'); R.choose(s, R.choices(s)[0].i); R.enterPack(s, 'aimlessRoad'); assert(s.scene === 'ar_sure' && s.flags.rumor1 && s.flags.rumor2); }
+    console.log('2장 완주', JSON.stringify(tally));
+    // [추가 2026-11-26] 유혹 선택지와 동행 혜택(작가 요청 t-9 후속)
+    { const lure = D.cards.filter(id => R.SCENES[id].choices.some(c => (c.chance && /ar_(stole|peek)/.test(c.chance.win)) || ((((c.do || {}).trust || {}).deshTest || 0) < 0 && ['money', 'item', 'xp', 'en', 'hp', 'weapon'].some(k => c.do[k] && (typeof c.do[k] !== 'number' || c.do[k] > 0)))));
+      assert(lure.length >= 18, '유혹 선택지가 있는 시험 ' + lure.length);
+      const shown = (tr) => { const s = R.newGame({ adv: R.packAdv('aimlessRoad'), traits: tr }); R.enter(s, 'ar_t04'); return R.choices(s).filter(x => x.c.chance && x.c.chance.win === 'ar_stole3').length; };
+      assert(shown({}) === 0 && shown({ steal: 3 }) === 1, '소매치기 3단계에서만 총을 훔치는 선택지');
+      const w = R.newGame({ adv: R.packAdv('aimlessRoad') }); w.flags.arWithHer = true; raw.startBattle(w, { enemy: 'hillwolf', win: 'ar_t15a', fled: 'ar_t15b', talked: 'ar_t15a', gone: 'ar_t15a' }, () => 0.99);
+      assert(w.battle.ally); const hp0 = w.battle.hp; raw.act(w, 'guard', () => 0); assert.strictEqual(w.battle.hp, hp0 - 1, '동행의 지원 사격');
+      const a = R.newGame({ adv: R.packAdv('aimlessRoad') }); a.flags.arWithHer = a.flags.arAlone = true; raw.startBattle(a, { enemy: 'hillwolf', win: 'ar_t15a', fled: 'ar_t15b', talked: 'ar_t15a', gone: 'ar_t15a' }, () => 0.99); assert(!a.battle.ally, '혼자면 지원 없음');
+      const id = Object.keys(R.ENCOUNTERS).find(k => (R.ENCOUNTERS[k].types || []).includes('beast')), e = R.newGame({ adv: R.packAdv('aimlessRoad') }); e.flags.arWithHer = true; e.detour = 'ar_go';
+      R.enter(e, R.encKey(id, R.ENCOUNTERS[id].start)); const ac = R.choices(e).find(x => x.i === R.ALLY_CHOICE); assert(ac, '인카운트에 동행 선택지'); e.xp = 0; R.choose(e, ac.i); assert(e.xp >= 1 && !R.encOf(e.scene));
+      e.flags.arAlone = true; R.enter(e, R.encKey(id, R.ENCOUNTERS[id].start)); assert(!R.choices(e).some(x => x.i === R.ALLY_CHOICE), '혼자면 동행 선택지 없음');
+      const r = R.newGame({ adv: R.packAdv('aimlessRoad') }); r.flags.arWithHer = true; r.en = 1; R.apply(r, { en: 1, rest: true }); assert.strictEqual(r.en, 3, '동행 중 쉬면 기력 +1 더');
+      r.en = 1; R.give(r, 'tonic', 1); R.useItem(r, 'tonic'); assert.strictEqual(r.en, 4, '쉬기가 아니면(강장제) 더 붙지 않는다'); R.apply(r, { en: 1 }); assert.strictEqual(r.en, 5); }
+    // [추가 2026-11-26] 그녀를 팔아넘기기는 조건부: 증거면 확정, 거짓말이면 확률, 둘 다 없으면 잠김(작가 요청 t-9 후속)
+    { const SELL = ['ar_t02', 'ar_t03', 'ar_t06', 'ar_t17'], isSell = (c) => /팔아넘|귀띔|풀어놓|가리키/.test(c.t);
+      const at = (id, tr, fl) => { const s = R.newGame({ adv: R.packAdv('aimlessRoad'), traits: tr || {} }); s.flags.arWithHer = true; Object.assign(s.flags, fl || {}); R.enter(s, id); return s; };
+      for (const id of SELL) {
+        const none = R.choices(at(id)).filter(x => isSell(x.c)); assert(none.length === 1 && /증거/.test(none[0].blocked), id + ' 조건 없으면 잠긴 채 보임');
+        const lie = R.choices(at(id, { lie: 1 })).filter(x => isSell(x.c)); assert(lie.length === 1 && !lie[0].blocked && lie[0].c.chance, id + ' 거짓말이면 확률');
+        const ev = R.choices(at(id, {}, { evAny: true, evGun: true })).filter(x => isSell(x.c)); assert(ev.length === 1 && !ev[0].blocked && !ev[0].c.chance, id + ' 증거면 확정');
+        const ev2 = R.choices(at(id, {}, { evAny: true, ev2: true })).filter(x => isSell(x.c)); assert(ev2.length === 1 && ev2[0].c.do.xp === 3, id + ' 증거 둘이면 보상 더');
+      }
+      assert(Object.values(R.SCENES).filter(sc => (sc.choices || []).some(c => isSell(c) && !c.show)).length === 0, '조건 없는 팔아넘기기가 남아 있지 않음');
+      // 거짓말: 성공은 돈, 실패는 보상 없이 점수 -1 더
+      const w = at('ar_t02', { lie: 1 }), x = R.choices(w).find(y => isSell(y.c)); w.money = 0; const t0 = w.trust.deshTest || 0; R.choose(w, x.i, () => 0); assert(w.scene === 'ar_sellLie' && w.money === 2 && (w.trust.deshTest || 0) === t0 - 1);
+      const f = at('ar_t02', { lie: 1 }), y = R.choices(f).find(z => isSell(z.c)); f.money = 0; const f0 = f.trust.deshTest || 0; R.choose(f, y.i, () => 0.99); assert(f.scene === 'ar_sellFail' && f.money === 0 && (f.trust.deshTest || 0) === f0 - 2);
+      assert(Math.abs(R.chanceOf(at('ar_t02', { lie: 1 }), y.c.chance) - 0.4) < 0.06 && R.chanceOf(at('ar_t02', { lie: 5 }), y.c.chance) > 0.75, '거짓말 단계마다 확률이 오름');
+      // 증거: 수배중은 확정, 집중력은 판정. 두 번째 증거에서 ev2
+      const g = at('ar_t01a', { wanted: 1 }), gc = R.choices(g).find(z => z.c.go === 'ar_evDisguise'); assert(gc, '수배중이면 변장을 알아챔'); R.choose(g, gc.i); assert(g.flags.evDisguise);
+      R.choose(g, R.choices(g)[0].i, () => 0.99); assert(g.flags.evAny && !g.flags.ev2);
+      g.traits.focus = 1; R.enter(g, 'ar_t02a'); const fc = R.choices(g).find(z => z.c.chance && z.c.chance.win === 'ar_evPowder'); assert(fc && Math.abs(R.chanceOf(g, fc.c.chance) - 0.5) < 0.06, '집중력은 판정'); R.choose(g, fc.i, () => 0); R.choose(g, R.choices(g)[0].i, () => 0.99); assert(g.flags.evPowder && g.flags.ev2);
+      assert(!R.choices(at('ar_t01a')).some(z => /^ar_ev/.test(z.c.go || (z.c.chance || {}).win || '')), '특성이 없으면 증거 찾기 숨김'); }
+  }
+
+  for (const id in R.ENEMIES) assert(R.foeFacts(id).length > R.RULES.CODEX.seen + R.RULES.CODEX.kill, id);
+  for (const id in R.TRAITS) assert((R.ORIGINS[id] || []).length, id); R.RULES.START_WEAPONS.forEach(w => assert(R.WEAPON_ORIGINS[w], w));
+}
+
+{ // 방어구: 피해 1을 막고 내구도가 닳으며, 다 닳으면 부서진다. 속성·회피·가시
+  const log = [], say = (x) => log.push(x), N = () => R.newGame({ traits: {}, weapon: null }), never = () => 0.999, always = () => 0;
+  const wear = (id, ex) => { const s = N(); R.give(s, id, 1, undefined, undefined, ex || {}); R.toggleEquip(s, s.bag[0].uid); return s; };
+  let s = wear('padded'); assert.strictEqual(R.takeBlow(s, 2, 'slash', never, say).dmg, 1); assert.strictEqual(s.bag[0].dur, 3); assert.strictEqual(R.takeBlow(s, 2, 'blunt', never, say).dmg, 0);
+  assert.strictEqual(R.takeBlow(s, 0, 'blunt', never, say).dmg, 0); assert.strictEqual(s.bag[0].dur, 2); // 막을 것이 없으면 닳지 않는다
+  R.takeBlow(s, 1, 'slash', never, say); R.takeBlow(s, 1, 'slash', never, say); assert.strictEqual(s.bag.length, 0); assert.strictEqual(R.takeBlow(s, 1, 'slash', never, say).dmg, 1);
+  s = wear('vest'); assert(R.takeBlow(s, 2, 'slash', always, say).dodged); assert.strictEqual(s.bag[0].dur, 3); s = wear('thorn'); assert(R.takeBlow(s, 1, 'slash', always, say).thorns);
+  s = wear('plate'); assert.strictEqual(s.speed, 2);
+  // 추가 효과: 장착한 동안 특성이 생기고 벗으면 사라진다
+  s = wear('vest', { affix: 'swift' }); assert.strictEqual(R.lv(s, 'agility'), 1); assert.strictEqual(s.speed, 4); assert.strictEqual(R.baseLv(s, 'agility'), 0); R.toggleEquip(s, s.bag[0].uid); assert.strictEqual(R.lv(s, 'agility'), 0); assert.strictEqual(s.speed, 3);
+  // 저주: 벗기·버리기·팔기·갈아입기가 안 되고, 정화하거나 부서지면 풀린다
+  s = wear('chain', { curse: 'heavy' }); const c = s.bag[0]; assert.strictEqual(s.speed, 2); assert(!R.toggleEquip(s, c.uid)); assert(!R.drop(s, c.uid)); R.give(s, 'vest', 1, undefined, undefined, {}); assert(!R.toggleEquip(s, s.bag[1].uid)); assert(R.ok(s, { cursed: true }));
+  R.SHOPS.tt = { kind: 'smith', money: 9, stock: {}, repair: 2 }; R.openShop(s, 'tt'); assert.strictEqual(R.sellBlock(s, c), '벗겨지지 않는다'); R.closeShop(s);
+  R.apply(s, { purify: true }); assert(!R.hasCurse(s)); assert.strictEqual(s.speed, 3); assert(R.toggleEquip(s, c.uid));
+  s = wear('vest', { curse: 'hungry' }); R.takeBlow(s, 1, 'slash', never, say); assert.strictEqual(s.bag[0].dur, 1); R.takeBlow(s, 1, 'slash', never, say); assert.strictEqual(s.bag.length, 0); assert(!R.hasCurse(s));
+  // 대장간: 수리비는 1, 솜씨만큼 회복. 무기·방어구를 제값에 산다
+  s = wear('chain'); s.bag[0].dur = 1; s.money = 2; R.openShop(s, 'tt'); assert.strictEqual(R.repairAt(s, s.bag[0].uid), 2); assert.deepStrictEqual([s.money, s.bag[0].dur, s.shops.tt.money], [1, 3, 10]); R.SHOPS.tt.repair = 5; R.repairAt(s, s.bag[0].uid); assert.strictEqual(s.bag[0].dur, 5); assert.strictEqual(R.repairAt(s, s.bag[0].uid), 0);
+  assert.deepStrictEqual(['chain', 'spear', 'herb'].map(id => R.sellPrice('tt', { id })), [2, 2, 0]); delete R.SHOPS.tt;
+  // 전리품 장비에는 효과와 저주가 붙기도 한다. 모든 조합이 유효하다
+  const G = R.RULES.GEAR, keep = Object.assign({}, G); G.affix = 1; G.curse = 1; for (const id in R.ITEMS) if (['weapon', 'armor'].includes(R.ITEMS[id].equip)) for (let i = 0; i < 40; i++) { const x = R.rollGear(id, Math.random); assert(R.AFFIXES[x.affix].on.includes(R.ITEMS[id].equip) && R.CURSES[x.curse]); } Object.assign(G, keep); assert.deepStrictEqual(R.rollGear('bread', () => 0), {});
+}
+
+// ── 모의실험: 생각하는 손 / 아무렇게나 누르는 손 ──
+function smart(s) { return R.simSmart(s); } // [수정 2026-11-26] 생각하는 손은 js/sim.js 로 옮겼다(편집기 '전투 시험'의 자동 모의실험과 같은 것)
+function rate(bg, enemy, kit, ai, n = 1200) {
+  let w = 0, d = 0; for (let i = 0; i < n; i++) { const s = NG(bg); s.hp = Math.min(5, s.hp); for (const k in kit) R.give(s, k, kit[k]); R.startBattle(s, { enemy, win: 'nightWin', fled: 'endForest', talked: 'nightTalked', gone: 'nightTalked' }, Math.random); let k = 0; while (s.mode === 'battle' && k++ < 200) R.act(s, ai(s)); if (s.scene === 'nightWin') w++; if (s.mode === 'dead') d++; }
+  return `승 ${(w / n * 100).toFixed(0)}% 사망 ${(d / n * 100).toFixed(0)}%`;
+}
+const dumb = s => { const A = R.playerActions(s).filter(a => !a.blocked); return A[Math.random() * A.length | 0].id; };
+for (const e in R.ENEMIES) for (const bg in PRE) console.log(R.ENEMIES[e].name, '/', bg, '| 맨몸·생각', rate(bg, e, {}, smart), '| 준비·생각', rate(bg, e, { sand: 1, herb: 1, tonic: 1 }, smart), '| 막 누름', rate(bg, e, {}, dumb));
+
+// ── 무작위 완주: 멈추는 곳이 없는지 ──
+const cnt = {}, cnt2 = {};
+for (let i = 0; i < 1500; i++) {
+  const s = R.newGame(); let k = 0;
+  while ((s.mode === 'scene' || s.mode === 'battle' || s.mode === 'shop') && k++ < 600) {
+    if (s.mode === 'shop') { const g = R.shopGoods(s, s.shop); if (g.length && Math.random() < 0.6) R.buy(s, g[Math.random() * g.length | 0][0]); const x = s.bag[Math.random() * s.bag.length | 0]; if (x && Math.random() < 0.5) R.sell(s, x.uid); if (R.canRepair(s) && x && s.bag.includes(x)) R.repairAt(s, x.uid); assert(s.money >= 0 && s.money <= 5 && s.shops[s.shop].money >= 0); R.closeShop(s); continue; }
+    if (s.mode === 'battle') { R.act(s, smart(s)); continue; }
+    s.bag.forEach(x => { const q = R.ITEMS[x.id].equip; if (q && !R.equipped(s, q)) R.toggleEquip(s, x.uid); });
+    const c = R.choices(s).filter(x => !x.blocked);
+    if (!c.length) { E(`고를 것이 없음: ${s.scene} (hp${s.hp} en${s.en} 돈${s.money})`); break; }
+    R.choose(s, c[Math.random() * c.length | 0].i);
+  }
+  if (s.mode === 'scene' || s.mode === 'battle') console.log('미완:', s.mode, s.scene, s.battle && [s.hp, s.en, s.battle.id, s.battle.hp, s.battle.en, s.battle.weapon], s.log.slice(-4).map(l => l.title || l.pick).join(' / '));
+  for (const m in s.met) cnt2[m] = (cnt2[m] || 0) + 1;
+  const key = s.mode === 'end' ? '끝:' + s.end : s.mode === 'dead' ? '죽음:' + s.death : '미완'; cnt[key] = (cnt[key] || 0) + 1;
+  if (s.mode === 'dead') { const n = R.retry(s); assert(n.mode === 'scene'); }
+}
+console.log(cnt);
+console.log('만남', cnt2);
+console.log(errs.length ? [...new Set(errs)].join('\n') : `검사 통과: 장면 ${Object.keys(R.SCENES).length}, 인카운트 ${Object.keys(R.ENCOUNTERS).length}, 죽음 ${Object.keys(R.DEATHS).length}, 끝 ${Object.keys(R.ENDS).length}`);
+process.exit(errs.length ? 1 : 0);

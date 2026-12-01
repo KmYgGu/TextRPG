@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>이름 모를 마을</title>
+<link rel="stylesheet" href="fx.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="status" hidden></header>
+<section id="foe" class="foe" aria-label="상대" hidden></section>
+<main id="main" aria-live="polite"></main>
+<footer id="dock">
+  <button id="bagbtn" aria-expanded="false" aria-controls="bag" hidden></button>
+  <div id="choices"></div>
+  <div id="bag" hidden></div>
+  <div id="shop" hidden></div>
+</footer>
+<dialog id="sheet"></dialog>
+<script src="js/rules.js"></script>
+<script src="js/time.js"></script>
+<script src="data/art.js"></script>
+<script src="data/common.js"></script>
+<script src="data/gear.js"></script>
+<script src="js/shop.js"></script>
+<script src="js/chapter.js"></script>
+<script src="data/origins.js"></script>
+<script src="js/encounter.js"></script>
+<script src="data/encounters.js"></script>
+<script src="data/chapter1.js"></script>
+<script src="data/chapter2.js"></script><!-- [수정 2026-11-26] 2장 -->
+<script src="js/inventory.js"></script>
+<script src="js/gear.js"></script>
+<script src="js/traits.js"></script>
+<script src="js/state.js"></script>
+<script src="js/battle.js"></script>
+<script src="js/reach.js"></script>
+<script src="js/wander.js"></script><!-- [수정 2026-11-26] 모험(길)과 이야기 팩 -->
+<script src="data/wander.js"></script>
+<script src="data/storypacks.js"></script>
+<script src="js/companion.js"></script><!-- [수정 2026-11-28] 동행 규칙(일반) -->
+<script src="data/companions.js"></script><!-- [추가 2026-11-28] 동행하는 사람들 -->
+<script src="js/sim.js"></script><!-- [수정 2026-11-26] 편집기 '전투 시험'(?battletest=1) -->
+<script src="js/text-fx.js"></script>
+<script src="js/sound.js"></script><!-- [수정 2026-11-27] 효과음 -->
+<script src="js/codex.js"></script>
+<script src="js/view-text.js"></script>
+<script src="js/view-bag.js"></script>
+<script src="js/view-battle.js"></script>
+<script src="js/view-shop.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>
