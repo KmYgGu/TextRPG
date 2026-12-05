@@ -363,6 +363,8 @@ timeTo 주의 : 이미 지난 시각을 쓰면 다음 날의 그 시각이 된�
 
 2) data\art.js 에 그림   bat: { glyph: '🦇', alt: '큰 박쥐' },
 3) R.DEATHS 에 죽음      bat: { name: '어둠 속', hint: '...' },
+   [2026-12-05] 한 장에서만 나오는 적은 장 파일(data/chapter3.js 등)의 enemies: { } 에
+   같은 모양으로 써도 된다. 그림(art)·죽음(deaths)도 같은 장 파일에 둔다.
 4) 선택지에서 전투 시작
      { t: '동굴로 들어간다', battle: { enemy: 'bat',
          win: '이긴 장면', fled: '내가 도망친 장면',

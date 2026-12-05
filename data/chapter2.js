@@ -1800,8 +1800,10 @@ RPG.addChapter({
         { if: { flag: 'end_village_forest' }, t: '안개 저편에서 {붉게:붉은 불빛 두 개}가 깜빡였다. 다가오지도, 멀어지지도 않았다.' }
       ],
       choices: [
-        { t: '짐승 발자국을 따라간다', go: 'ar_fog2', show: { flag: 'rumor2' } },
-        { t: '붉은 불빛 쪽으로 걷는다', go: 'ar_fog2', show: { flag: 'end_village_forest' } },
+        // [수정 2026-12-05] 작가: 그녀와 헤어지면 혼자 성으로 가는 길은 매우 어렵거나 운이 따라야 한다 → 안개를 지나는 길이 모두 운(chance)이 되었다. 놓치면 ar_fogLost(두 번째면 결말 '안개에 밀려남' → 3장 모집령)
+        { t: '짐승 발자국을 따라간다', chance: { p: 0.3, trait: 'sense', win: 'ar_fog2', lose: 'ar_fogLost' }, show: { flag: 'rumor2' } },
+        { t: '붉은 불빛 쪽으로 걷는다', chance: { p: 0.45, win: 'ar_fog2', lose: 'ar_fogLost' }, show: { flag: 'end_village_forest' } },
+        { t: '주저앉아 안개가 옅어지기를 기다린다', chance: { p: 0.15, trait: 'night', win: 'ar_fog2', lose: 'ar_fogLost' }, do: { time: 240 } },
         { t: '바위에 표시를 하며 똑바로 걷는다', go: 'ar_fogLoop' },
         { t: '돌아선다', go: 'ar_endTurn' }
       ]
@@ -1863,6 +1865,36 @@ RPG.addChapter({
       end: 'gateAlone',
       text: ['신발 끈을 풀었다. 가지런히 놓인 신발들 끝에 내 것을 나란히 놓았다. 맨발에 돌계단이 차가웠다.', '{천천히:안쪽에서 빗장 뽑는 소리가 났다.} 배가 고팠다. 아주 오래, 배가 고팠던 것 같았다.']
     },
+    // [추가 2026-12-05] 안개에서 길을 놓침: 처음이면 산기슭으로 밀려나고(다시 오를 수 있다), 두 번째면 결말 '안개에 밀려남'
+    ar_fogLost: {
+      title: '(갈림) 길을 놓침',
+      route: [
+        { if: { flag: 'arFogLost' }, go: 'ar_endLost' },
+        { go: 'ar_fogLost1' }
+      ]
+    },
+    ar_fogLost1: {
+      title: '밀려난 자리',
+      on: { hp: -1, time: 240, flag: 'arFogLost' },
+      hpDeath: 'fog',
+      text: [
+        '발자국이 바위 앞에서 끊겼다. 돌아보니 지나온 발자국도 없었다. {속삭임:누가 또 내 이름을 불렀다.} 이번에는 대답할 뻔했다.',
+        '얼마나 헤맸는지 모른다. 무릎이 꺾여 주저앉고 보니, 산기슭 마을의 지붕이 발아래 있었다. 안개가 나를 {서서히:여기까지 밀어낸 것이었다.}'
+      ],
+      choices: [
+        { t: '이를 악물고 다시 산을 오른다', go: 'ar_slope', do: { time: 120 } },
+        { t: '산을 등지고 돌아선다', go: 'ar_endTurn' }
+      ]
+    },
+    ar_endLost: {
+      title: '안개에 밀려남',
+      end: 'lost',
+      on: { hp: -1 },
+      text: [
+        '두 번째였다. 같은 바위, 같은 부름, 같은 지붕. 안개는 화를 내지도, 길을 내주지도 않았다. 그저 {천천히:문을 닫듯이} 나를 산 아래에 내려놓았다.',
+        '산기슭 마을 우물가에서 물을 떠 마셨다. 등 뒤의 산은 여전히 하얬다. {서서히:저 위에 무엇이 있든, 이번에는 나를 부르지 않았다.}'
+      ]
+    },
     ar_endTurn: {
       title: '산기슭에서',
       end: 'turned',
@@ -1898,6 +1930,11 @@ RPG.addChapter({
     turned: {
       name: '산기슭에서 돌아섬',
       desc: '무서운 것을 보러 가지 않기로 했다.'
+    },
+    // [추가 2026-12-05] 혼자 안개를 두 번 놓치면
+    lost: {
+      name: '안개에 밀려남',
+      desc: '안개는 끝내 길을 내주지 않았다.'
     }
   },
   knowledge: {},

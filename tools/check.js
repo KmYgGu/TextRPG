@@ -1,6 +1,6 @@
 // node tools/check.js — 데이터 검사 + 전투 모의실험 + 무작위 완주
 const path = require('path'), assert = require('assert');
-['js/rules.js', 'js/time.js', 'data/art.js', 'data/common.js', 'data/gear.js', 'js/shop.js', 'js/chapter.js', 'js/encounter.js', 'data/encounters.js', 'data/chapter1.js', 'data/chapter2.js', 'js/inventory.js', 'js/gear.js', 'js/traits.js', 'js/state.js', 'js/battle.js', 'js/reach.js', 'js/validate.js', 'js/codex.js', 'data/origins.js', 'js/text-fx.js', 'js/sim.js', 'js/wander.js', 'data/wander.js', 'data/storypacks.js', 'js/companion.js', 'data/companions.js'].forEach(f => require(path.join(__dirname, '..', f)));
+['js/rules.js', 'js/time.js', 'data/art.js', 'data/common.js', 'data/gear.js', 'js/shop.js', 'js/chapter.js', 'js/encounter.js', 'data/encounters.js', 'data/chapter1.js', 'data/chapter2.js', 'data/chapter3.js', 'js/inventory.js', 'js/gear.js', 'js/traits.js', 'js/state.js', 'js/battle.js', 'js/reach.js', 'js/validate.js', 'js/codex.js', 'data/origins.js', 'js/text-fx.js', 'js/sim.js', 'js/wander.js', 'data/wander.js', 'data/storypacks.js', 'js/companion.js', 'data/companions.js'].forEach(f => require(path.join(__dirname, '..', f)));
 const R = globalThis.RPG, errs = [], E = (m) => errs.push(m);
 
 // ── 데이터 검사 ──
@@ -472,5 +472,46 @@ for (let i = 0; i < 1500; i++) {
 }
 console.log(cnt);
 console.log('만남', cnt2);
+// [추가 2026-12-05] 3장 '문이 열린 뒤': 시작별 무작위 완주 + 작가 규칙(그녀가 본 배신이면 성에 못 들어감 / 성문 밖 결말은 모집령)
+{
+  const rng = (seed) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const START = {
+    two: { end_aimlessRoad_gateTwo: 1, metWoman: 1 }, twoAway: { end_aimlessRoad_gateTwo: 1, metWoman: 1, end_village_serve: 1, deshAwayServe: 1 },
+    bread: { end_aimlessRoad_gateAlone: 1, arLeftBread: 1, metWoman: 1 }, known: { end_aimlessRoad_gateAlone: 1, metWoman: 1 },
+    stranger: { end_aimlessRoad_gateAlone: 1 }, seen: { end_aimlessRoad_gateAlone: 1, end_village_serve: 1, deshSawServe: 1, metWoman: 1 },
+    lost: { end_aimlessRoad_lost: 1, rumor2: 1 }, turned: { end_aimlessRoad_turned: 1 }, gaveUp: { end_aimlessRoad_bread: 1 }, none: {} };
+  const tally = {}, visited = new Set();
+  for (const k in START) for (let run = 0; run < 300; run++) {
+    const rnd = rng(run * 6007 + k.length * 97 + 11), s = R.newGame({ adv: R.packAdv('castleDoor'), traits: run % 3 ? (run % 5 ? {} : { wanted: 1 }) : { lie: 2, agility: 2 } }, rnd); s.hp = R.RULES.MAX.hp;
+    for (const f in START[k]) s.flags[f] = true; if (run % 4 === 0) R.give(s, 'page', 1);
+    R.enter(s, 'c3_start'); const seen = [];
+    for (let step = 0; step < 300; step++) {
+      if (s.mode === 'dead' || s.mode === 'end') break;
+      if (s.mode === 'battle') { let n = 0; while (s.mode === 'battle' && n++ < 100) R.act(s, R.simSmart(s), rnd); continue; }
+      if (s.mode === 'shop') { R.closeShop(s); continue; }
+      if (s.lvOffer && s.lvOffer.length) { R.pickLevel(s, s.lvOffer[0], rnd); continue; }
+      seen.push(s.scene); visited.add(s.scene);
+      const cs = R.choices(s).filter(x => !x.blocked); assert(cs.length, '3장 막힘: ' + s.scene);
+      R.choose(s, cs[Math.floor(rnd() * cs.length)].i, rnd);
+    }
+    visited.add(s.scene);
+    const r = s.mode === 'end' ? s.end : s.mode === 'dead' ? 'dead' : '미완:' + s.scene;
+    assert(!r.startsWith('미완'), `3장 ${k} 끝나지 않음 ${s.scene}`); (tally[k] = tally[k] || {})[r] = (tally[k][r] || 0) + 1;
+    const inCastle = seen.includes('c3_supper');
+    if (k === 'seen') assert(!inCastle && seen.includes('c3_shut'), '그녀가 본 배신인데 성에 들어감');
+    if (['lost', 'turned', 'gaveUp', 'none'].includes(k)) assert(!inCastle && seen.includes('c3_cr_square'), '성문 밖 결말인데 성에 들어감');
+    if (['stay', 'seenOff'].includes(r)) assert(inCastle && !s.flags.c3Expelled, '성 결말인데 쫓겨난 표시');
+    if (r === 'stay') assert((s.trust.castle || 0) >= 5 && (!s.flags.deshAwayServe || s.flags.c3Hid), '빈 방 하나: 점수·비밀');
+    if (s.flags.c3Caught) assert(!['stay', 'seenOff'].includes(r), '목걸이에 손을 대고도 성에 남음');
+  }
+  for (const k of ['two', 'bread', 'known', 'stranger']) assert(tally[k].stay && tally[k].seenOff, '성: 두 결말이 모두 나와야 ' + k + JSON.stringify(tally[k]));
+  for (const e of ['march', 'guide', 'heretic', 'warning']) assert(Object.values(tally).some(t => t[e]), '모집령 결말이 나오지 않음: ' + e);
+  const c3 = Object.keys(R.CHAPTERS[2].scenes).filter(id => !visited.has(id) && !R.SCENES[id].route);
+  assert(!c3.length, '3장 한 번도 안 지난 장면: ' + c3.join(' '));
+  // follows: 2장을 성문 앞에서 끝내면 곧장 3장, 다른 결말이면 길로
+  { const s = R.newAdventure({ packs: ['aimlessRoad', 'castleDoor'] }); assert(!R.packOpen(s, 'castleDoor')); R.enterPack(s, 'aimlessRoad'); R.enter(s, 'ar_aGate'); assert(R.leavePack(s)); assert(s.adv.cur === 'castleDoor' && s.scene === 'c3_open2');
+    const s2 = R.newAdventure({ packs: ['aimlessRoad', 'castleDoor'] }); R.enterPack(s2, 'aimlessRoad'); R.enter(s2, 'ar_endLost'); R.leavePack(s2); assert(s2.adv.cur === null && s2.adv.packs.castleDoor === 'wait'); }
+  console.log('3장 완주', JSON.stringify(tally));
+}
 console.log(errs.length ? [...new Set(errs)].join('\n') : `검사 통과: 장면 ${Object.keys(R.SCENES).length}, 인카운트 ${Object.keys(R.ENCOUNTERS).length}, 죽음 ${Object.keys(R.DEATHS).length}, 끝 ${Object.keys(R.ENDS).length}`);
 process.exit(errs.length ? 1 : 0);

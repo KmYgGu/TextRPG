@@ -63,3 +63,21 @@ RPG.addStoryPack({
   encounters: [],
   exclude: []
 });
+
+// [추가 2026-12-05] 3장(작가 답 2026-12-05): 성 안(식구 다섯) 또는 산 아래의 모집령. 2장을 성문 앞에서 끝내면(두 사람·혼자) 곧장 이어지고,
+// 그 밖의 결말(두고 간 빵·돌아섬·안개에 밀려남)이나 2장 없이 들어오면 모집령부터 시작한다. 갈림은 data/chapter3.js 의 c3_start.
+RPG.addStoryPack({
+  id: 'castleDoor',
+  name: '문이 열린 뒤',
+  desc: '문이 열리면 긴 식탁이, 닫히면 산 아래의 종소리가 기다린다.',
+  difficulty: 'mid',
+  chance: { base: 0.15, ramp: 0.1, max: 1 },
+  entry: 'c3_start',
+  chapter: 2,
+  returnTo: 'after',
+  unlock: 'aimlessRoad', // 「목적지가 없는 길」을 어떤 결말로든 한 번 끝내야 켤 수 있다
+  after: 'aimlessRoad', // 같은 판에 2장도 켰다면 2장을 마친 뒤에
+  follows: { aimlessRoad: ['gateTwo', 'gateAlone'] }, // 성문 앞에서 끝내면 곧장 이어진다
+  encounters: [],
+  exclude: []
+});
