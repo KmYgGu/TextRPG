@@ -133,6 +133,7 @@
 
   R.talkChance = (s, t) => R.odds(s, t.p, R.mod(s, 'talk') + (t.trait ? R.lv(s, t.trait) * R.RULES.TRAIT_CHANCE : 0));
 
+  R.battleItem = id => (R.ITEMS[id].use && !R.ITEMS[id].use.bag) || R.ITEMS[id].throw;
   R.playerActions = function (s) {
     const b = s.battle, d = enemyOf(s), E = R.energyName(s), F = R.RULES.FIST, out = [];
     const add = (group, id, name, info, blocked) => out.push({ group, id, name, info, blocked: blocked || null });
@@ -160,7 +161,7 @@
       const cost = t.do && t.do.money ? ` · 돈 ${t.do.money}` : t.do && t.do.item ? ' · ' + Object.keys(t.do.item).map(k => `${R.ITEMS[k].name} ${t.do.item[k]}`).join(', ') : t.do && t.do.food < 0 ? ` · ${fd.length ? fd.map(k => R.ITEMS[k].name).join(', ') : '먹을 것'} ${t.do.food}` : '';
       add('talk', 'talk:' + i, t.t, `성공 ${Math.round(R.talkChance(s, t) * 100)}%${cost}`, lack);
     });
-    for (const id of R.carriedIds(s)) if (R.ITEMS[id].use || R.ITEMS[id].throw) add('item', 'item:' + id, `${R.ITEMS[id].name} ×${R.count(s, id)}`, R.ITEMS[id].effect); // [수정 2026-11-28] 주머니에 든 것도 꺼내 쓴다
+    for (const id of R.carriedIds(s)) if (R.battleItem(id)) add('item', 'item:' + id, `${R.ITEMS[id].name} ×${R.count(s, id)}`, R.ITEMS[id].effect); // [수정 2026-11-28] 주머니에 든 것도 꺼내 쓴다
     add('flee', 'flee', '도망', `성공 ${Math.round(R.fleeChance(s) * 100)}%`);
     return out;
   };

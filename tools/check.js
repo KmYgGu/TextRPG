@@ -86,6 +86,88 @@ const NG = (k) => { const p = PRE[k]; return p ? R.newGame({ weapon: p.weapon, t
   }
 }
 
+// 길 위 상인, 전리품 교환, 가방 확장과 저장
+{
+  const visit = id => {
+    const s = NG('soldier');
+    s.detour = 'square';
+    R.enter(s, R.encKey(id, 'stall'));
+    return s;
+  };
+  const choose = (s, to) => {
+    const x = R.choices(s).find(x => x.c.go === R.encKey(R.encOf(s.scene), to));
+    assert(x && R.choose(s, x.i, () => 0.5), to);
+  };
+  for (const id of ['sewingBoat', 'bellFoundry', 'leafKitchen', 'paperMarket']) {
+    const s = visit(id);
+    assert(R.choose(s, 0) && s.mode === 'shop' && s.shop === id);
+    assert(R.shopGoods(s, id).length);
+    R.closeShop(s);
+    assert.strictEqual(s.scene, R.encKey(id, 'stall'));
+  }
+  const s = visit('sewingBoat'), cap = R.bagCap(s);
+  R.choose(s, 0);
+  assert(R.buy(s, 'packPatch'));
+  R.closeShop(s);
+  assert.strictEqual(R.bagCap(s), cap);
+  assert(R.useItem(s, 'packPatch') && !R.count(s, 'packPatch'));
+  assert.strictEqual(R.bagCap(R.migrate(JSON.parse(JSON.stringify(s)))), cap + 1);
+  R.give(s, 'needleCase', 1);
+  choose(s, 'returnCase');
+  assert(!R.count(s, 'needleCase') && R.useItem(s, 'packPatch') && R.bagCap(s) === cap + 2);
+  R.give(s, 'packPatch', 1);
+  s.slotBonus.test = R.RULES.BAG.max - R.bagCap(s);
+  assert(!R.useItem(s, 'packPatch') && R.count(s, 'packPatch') === 1);
+  s.money = 5;
+  R.openShop(s, 'sewingBoat');
+  assert(!R.buy(s, 'packPatch') && s.money === 5);
+  R.closeShop(s);
+  choose(s, 'stall');
+  assert(R.choices(s).find(x => x.c.do?.bag).blocked);
+  const full = visit('sewingBoat');
+  R.give(full, 'bread', (cap - full.bag.length) * R.RULES.BAG.stack);
+  assert.strictEqual(full.bag.length, cap);
+  choose(full, 'fit');
+  assert.strictEqual(R.bagCap(full), cap + 1);
+  for (const [foe, merchant, to] of [['bellCrab','bellFoundry','hammer'], ['iceChoir','bellFoundry','tune'], ['inkMoth','paperMarket','read'], ['briarStag','leafKitchen','sweet'], ['boneMedic','sewingBoat','returnCase']]) {
+    const g = visit(merchant), loot = Object.keys(R.ENEMIES[foe].remains)[0];
+    assert(R.encPool(g, R.WANDER.places).includes(foe));
+    const road = R.newAdventure({ packs: [] });
+    R.give(road, loot, 1);
+    const key = R.rollEncounter(road, { p: 1, step: true, force: true, types: R.WANDER.places }, () => 0);
+    assert.strictEqual(R.encOf(key), merchant);
+    R.give(g, loot, 1);
+    choose(g, to);
+    assert(!R.count(g, loot));
+    if (to === 'tune') assert.strictEqual(g.shops.bellFoundry.stock.frostrod, 1);
+    if (to === 'sweet') assert.strictEqual(R.count(g, 'candy'), 1);
+    const b = NG('soldier');
+    R.give(b, 'packPatch', 1);
+    b.hp = 5;
+    R.enter(b, R.encKey(foe, 'meet'));
+    assert(R.choose(b, 0, () => 0.5) && b.battle.id === foe);
+    assert(!R.playerActions(b).some(a => a.id === 'item:packPatch'));
+    assert(R.foeFacts(foe).length && R.TRAITS[R.ENEMIES[foe].talk[0].trait]);
+    b.battle.hp = 1;
+    b.battle.guard = false;
+    assert(R.act(b, 'weapon', () => 0.5));
+    assert.strictEqual(b.scene, R.encKey(foe, 'won'));
+    assert.strictEqual(R.count(b, loot), 1);
+  }
+}
+
+// 무기 없이 방어만 가능한 상대와 모의 전투가 교착되지 않는다.
+{
+  const s = NG('soldier');
+  R.startBattle(s, { enemy: 'ragdeserter', win: 'square', talked: 'square', fled: 'square', gone: 'square' });
+  Object.assign(s.battle, { guard: true, weapon: null, hp: 2, en: 2 });
+  s.en = 0;
+  assert(R.simSmart(s).startsWith('talk:'));
+  s.battle.tried = { 0: true, 1: true };
+  assert.strictEqual(R.simSmart(s), 'flee');
+  assert(R.act(s, 'flee', () => 0) && s.scene === 'square');
+}
+
 // ── 전투 규칙 ──
 const start = (bg, enemy, rnd) => { const s = NG(bg); R.startBattle(s, { enemy, win: 'nightWin', fled: 'endForest', talked: 'nightTalked', gone: 'nightTalked' }, rnd || (() => 0)); return s; };
 { // 빠른 쪽이 먼저, 느린 상대에게는 연달아

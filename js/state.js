@@ -238,7 +238,7 @@
         // 지금은 못 하지만 이 장에서 맞출 수 있는 조건이면 잠긴 채 보이고, 도저히 맞출 수 없으면 숨긴다.
         const lack = R.blockReason(s, c.need) || R.blockReason(s, R.costNeed(c.do));
         // [수정 2026-11-26] lock 글이 있는 선택지는 못 맞춰도 숨기지 않고, 잠긴 이유로 그 글을 보인다(예: 그녀를 팔아넘기기 — 증거나 거짓말이 필요)
-        return { c, i, blocked: unwritten(c) || (lack && (c.lock || lack)) || (c.shop && R.shopClosed(s, c.shop)) || noRoom(s, c.do), hide: !!lack && !c.lock && !(R.canGet(s, c.need) && R.canGet(s, R.costNeed(c.do))) };
+        return { c, i, blocked: unwritten(c) || (lack && (c.lock || lack)) || (c.shop && R.shopClosed(s, c.shop)) || R.bagUpgradeBlock(s, c.do) || noRoom(s, c.do), hide: !!lack && !c.lock && !(R.canGet(s, c.need) && R.canGet(s, R.costNeed(c.do))) };
       }).filter(x => !x.hide);
   };
 
@@ -319,7 +319,7 @@
   };
   R.useItem = function (s, id) {
     const it = R.ITEMS[id];
-    if (!it.use || !R.count(s, id) || !['scene', 'result'].includes(s.mode)) return false; // [수정 2026-11-28] 전투 결과 창에서도
+    if (!it.use || R.bagUpgradeBlock(s, it.use) || !R.count(s, id) || !['scene', 'result'].includes(s.mode)) return false; // [수정 2026-11-28] 전투 결과 창에서도
     R.apply(s, Object.assign({}, R.useOf(s, id), { item: { [id]: -1 } }));
     R.record(s, { pick: it.name + ' 사용', notes: s.notes, at: R.statusAt(s) }); // [수정 2026-11-26] at
     s.notes = [];

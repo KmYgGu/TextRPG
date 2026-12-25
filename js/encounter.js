@@ -57,6 +57,8 @@
     if (enc.step && s.adv && !s.adv.cur) {
       const linked = pool.filter(id => {
         const e = R.ENCOUNTERS[id];
+        // 전리품을 찾는 상인은 첫 방문 전까지만 우선 추첨한다.
+        if (!s.met[id] && e.seeks?.some(item => R.count(s, item) > 0)) return true;
         return e.followUp && e.scenes[e.start].choices.some(c => c.go === e.followUp && R.ok(s, c.show));
       });
       if (linked.length && rnd() < 0.4) pool = linked;

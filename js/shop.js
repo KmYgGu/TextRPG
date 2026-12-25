@@ -61,6 +61,8 @@
   R.openShop = function (s, id) { s.mode = 'shop'; s.shop = id; R.shopState(s, id); };
   R.closeShop = function (s) { if (s.mode === 'shop') { s.mode = 'scene'; s.shop = null; } };
   R.buyBlock = function (s, id) {
+    const block = R.bagUpgradeBlock(s, R.ITEMS[id].use);
+    if (block) return block;
     const p = R.priceOf(id);
     if (s.money < p) return '돈 부족';
     if (!R.hasRoom(s, id, 1, R.willNoSell(s, id))) return '칸 부족';

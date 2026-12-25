@@ -15,6 +15,14 @@
   ];
   R.bagCap = (s) => Math.min(R.RULES.BAG.max, R.SLOT_SOURCES.reduce((n, f) => n + f(s), R.RULES.BAG.base));
 
+  // 덧주머니는 모험 중 직접 묶는 소모품. 최대 칸에서는 거래·사용 비용을 받지 않는다.
+  R.bagUpgradeBlock = (s, effect) => {
+    if (!effect) return null;
+    const upgrade = effect.bag > 0 || (effect.item && Object.keys(effect.item).some(id =>
+      effect.item[id] > 0 && R.ITEMS[id]?.use?.bag > 0));
+    return upgrade && R.bagCap(s) >= R.RULES.BAG.max ? '가방 최대 칸 도달' : null;
+  };
+
   const find = (s, uid) => s.bag.find(x => x.uid === uid);
   // ── 주머니 ── 어떤 물건만 담는 그릇. 담긴 것은 칸을 차지하지 않고, 쓰거나 내줄 때는 가방 것처럼 센다
   R.pouches = (s) => s.bag.filter(x => def(x.id).holds);

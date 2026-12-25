@@ -60,6 +60,8 @@ figure.wait { opacity: 0; } figure { transition: opacity .5s; }
 #bagbtn[aria-expanded="true"] { border-color: var(--gold); }
 #choices, #bag, #shop { max-height: 40dvh; overflow-y: auto; }
 #choices { display: flex; flex-direction: column; gap: .4rem; }
+#choices > * { flex-shrink: 0; min-width: 0; }
+#choices button { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 button {
   font: 1rem/1.4 var(--ui); color: var(--ink); background: transparent; border: 1px solid var(--line);
   border-radius: 4px; padding: .5rem .8rem; min-height: 2.75rem; text-align: left; cursor: pointer;

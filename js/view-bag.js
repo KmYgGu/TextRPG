@@ -48,8 +48,11 @@
       else {
         const on = R.isEquipped(s, x);
         if (d.equip) { const now = R.equipped(s, d.equip), stuck = now && R.isStuck(s, now); add(on ? '해제' : '장착', () => run(() => { R.toggleEquip(s, x.uid); R.play('equip'); }), stuck); }
-        if (battle && (d.use || d.throw)) add('사용 (차례 사용)', () => act('item:' + x.id));
-        if (scene && d.use) add('사용', () => run(() => R.useItem(s, x.id)));
+        if (battle && R.battleItem(x.id)) add('사용 (차례 사용)', () => act('item:' + x.id));
+        if (scene && d.use) {
+          const why = R.bagUpgradeBlock(s, d.use);
+          add(why || '사용', () => run(() => R.useItem(s, x.id)), why);
+        }
         if (scene) add(R.pouchFill(x) ? '비워야 내려놓는다' : '내려놓기', () => run(() => { R.drop(s, x.uid); R.play('item_lost'); }), R.isStuck(s, x) || R.pouchFill(x));
         // [추가 2026-11-28] 주머니에 넣기(끌어다 놓아도 된다) / 주머니 안의 것 꺼내기·쓰기
         R.pouches(s).filter(p => p !== x && R.pouchTakes(p, x.id) && R.pouchRoom(p) > 0).forEach(p => add(`${R.ITEMS[p.id].name}에 넣기`, () => run(() => R.putIn(s, x.uid, p.uid))));
@@ -58,8 +61,8 @@
           if (!ids.length) inside.append(el('p', 'sys', '비어 있다. 먹을 것을 이 주머니로 끌어다 놓으면 담긴다.'));
           ids.forEach(k => { const r = el('div', 'row'); r.append(R.artNode(R.ITEMS[k].art || k, 'icon'), el('span', '', `${esc(R.ITEMS[k].name)} ×${x.items[k]}`));
             const b1 = el('button', '', '꺼내기'); b1.onclick = () => run(() => R.takeOut(s, x.uid, k)); b1.disabled = !R.hasRoom(s, k, 1) && !s.bag.some(y => y.id === k); r.append(b1);
-            if (scene && R.ITEMS[k].use) { const b2 = el('button', '', '사용'); b2.onclick = () => run(() => R.useItem(s, k)); r.append(b2); }
-            if (battle && (R.ITEMS[k].use || R.ITEMS[k].throw)) { const b3 = el('button', '', '사용 (차례 사용)'); b3.onclick = () => act('item:' + k); r.append(b3); }
+            if (scene && R.ITEMS[k].use) { const why = R.bagUpgradeBlock(s, R.ITEMS[k].use); const b2 = el('button', '', why || '사용'); b2.disabled = !!why; b2.onclick = () => run(() => R.useItem(s, k)); r.append(b2); }
+            if (battle && R.battleItem(k)) { const b3 = el('button', '', '사용 (차례 사용)'); b3.onclick = () => act('item:' + k); r.append(b3); }
             inside.append(r); });
           info.append(inside);
         }

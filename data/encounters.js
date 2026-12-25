@@ -3,6 +3,267 @@ RPG.addEncounters({
   // [추가 2026-11-28] 인카운트 25곳의 첫 장면 text 맨 앞에 { art: 'enc_<id>' } 도트 삽화를 넣었다(그림 목록은 data/art.js)
   // [추가 2026-11-29] 2차로 19곳 더(같은 방식) · 3차로 9곳 · 4차로 8곳 · oldWoman(집 안 국 냄비) — 62곳 전부
   encounters: {
+    bellCrab: {
+      name: '종을 멘 집게',
+      types: ['water', 'road', 'beast'],
+      weight: 2,
+      start: 'meet',
+      scenes: {
+        meet: {
+          title: '물속에서 울린 종',
+          text: [{ art: 'bellCrab' }, '물에 잠긴 종을 건지려고 손을 뻗었다. 종 밑에서 집게발 하나가 나와 내 소매를 잡았다. 종 안쪽에 새긴 글자가 물결에 흔들렸다. "분실 시 종장이에게."'],
+          choices: [
+            { t: '종과 집게 사이로 무기를 밀어 넣는다', battle: { enemy: 'bellCrab', win: 'won', talked: 'peace', fled: 'escape', gone: 'gone' } },
+            { t: '소매를 벗겨 내고 물러선다', do: { time: 30 }, go: '@back' }
+          ]
+        },
+        won: { title: '물속에서 울린 종', text: ['모래 위에 물고기 모양의 자국이 남았다. 그 아래 작은 글씨가 있었다. "나루터 종방."'], choices: [{ t: '그 자리를 떠난다', go: '@back' }] },
+        peace: { title: '물속에서 울린 종', text: ['청동 조각은 저 녀석의 집이었다. 종소리가 물밑으로 가라앉았다.'], choices: [{ t: '그 자리를 떠난다', go: '@back' }] },
+        escape: { title: '물속에서 울린 종', text: ['집게가 모래를 더듬는 동안 물 밖으로 올라왔다.'], choices: [{ t: '그 자리를 떠난다', go: '@back' }] },
+        gone: { title: '물속에서 울린 종', text: ['물 아래로 긴 거품 자국만 남았다.'], choices: [{ t: '그 자리를 떠난다', go: '@back' }] }
+      }
+    },
+    inkMoth: {
+      name: '글 먹는 나방',
+      types: ['cave', 'forest', 'monster'],
+      weight: 2,
+      start: 'meet',
+      scenes: {
+        meet: {
+          title: '한 글자씩 사라지는 길',
+          text: [{ art: 'inkMoth' }, '이정표에서 마을 이름이 한 글자씩 지워지고 있었다. 마지막 글자를 삼킨 나방이 날개를 폈다. 내 짐에 적힌 글씨를 찾고 있었다.'],
+          choices: [
+            { t: '날개에 묻은 글씨를 털어 낸다', battle: { enemy: 'inkMoth', win: 'won', talked: 'peace', fled: 'escape', gone: 'gone' } },
+            { t: '글씨를 가리고 지나간다', do: { time: 30 }, go: '@back' }
+          ]
+        },
+        won: { title: '한 글자씩 사라지는 길', text: ['저 멀리서 누군가 흰 종이를 빨랫줄에 널고 있었다.'], choices: [{ t: '그 자리를 떠난다', go: '@back' }] },
+        peace: { title: '한 글자씩 사라지는 길', text: ['나방이 이정표에 앉았다. 빈 나뭇결에 작은 획 하나가 돌아왔다.'], choices: [{ t: '그 자리를 떠난다', go: '@back' }] },
+        escape: { title: '한 글자씩 사라지는 길', text: ['날갯짓이 멎은 뒤에야 눈을 떴다.'], choices: [{ t: '그 자리를 떠난다', go: '@back' }] },
+        gone: { title: '한 글자씩 사라지는 길', text: ['이정표의 마지막 글자가 숲 너머로 날아갔다.'], choices: [{ t: '그 자리를 떠난다', go: '@back' }] }
+      }
+    },
+    briarStag: {
+      name: '가시관 수사슴',
+      types: ['forest', 'field', 'beast'],
+      weight: 2,
+      start: 'meet',
+      scenes: {
+        meet: {
+          title: '뿔에 걸린 봄',
+          text: [{ art: 'briarStag' }, '뿔 두 개에 찔레가 얽혀 있었다. 가지가 당겨질 때마다 사슴의 눈꺼풀도 따라 올라갔다. 칼을 빼자 녀석이 이쪽으로 머리를 숙였다.'],
+          choices: [
+            { t: '돌진에 맞서 뿔의 덩굴을 벤다', battle: { enemy: 'briarStag', win: 'won', talked: 'peace', fled: 'escape', gone: 'gone' } },
+            { t: '나무 뒤로 천천히 물러난다', do: { time: 30 }, go: '@back' }
+          ]
+        },
+        won: { title: '뿔에 걸린 봄', text: ['손에 밴 열매 냄새가 잊고 있던 허기를 깨웠다.'], choices: [{ t: '그 자리를 떠난다', go: '@back' }] },
+        peace: { title: '뿔에 걸린 봄', text: ['사슴이 고개를 들어 올렸다. 한쪽 눈이 온전히 감겼다 떴다.'], choices: [{ t: '그 자리를 떠난다', go: '@back' }] },
+        escape: { title: '뿔에 걸린 봄', text: ['나무껍질에 깊은 홈 두 줄이 났다.'], choices: [{ t: '그 자리를 떠난다', go: '@back' }] },
+        gone: { title: '뿔에 걸린 봄', text: ['부러진 찔레 가지가 한참 흔들렸다. 멀리서 발굽 소리가 끊겼다.'], choices: [{ t: '그 자리를 떠난다', go: '@back' }] }
+      }
+    },
+    boneMedic: {
+      name: '전장의 봉합사',
+      types: ['road', 'field', 'person'],
+      weight: 2,
+      start: 'meet',
+      scenes: {
+        meet: {
+          title: '상처를 사는 사람',
+          text: [{ art: 'boneMedic' }, '"꿰맬 데가 없는데요." 내 대답을 듣고 사내가 바늘을 내려놓았다. 그러더니 짧은 칼을 집었다. "그럼 한 군데 만들면 되겠군."'],
+          choices: [
+            { t: '칼을 든 손을 노린다', battle: { enemy: 'boneMedic', win: 'won', talked: 'peace', fled: 'escape', gone: 'gone' } },
+            { t: '천막 밖으로 달아난다', do: { time: 30 }, go: '@back' }
+          ]
+        },
+        won: { title: '상처를 사는 사람', text: ['바늘집 안쪽에 쪽배와 실패가 수놓여 있었다.'], choices: [{ t: '그 자리를 떠난다', go: '@back' }] },
+        peace: { title: '상처를 사는 사람', text: ['사내가 흰 천을 깔았다. 내가 없는 사이 다음 손님이 오기를 기다릴 모양이었다.'], choices: [{ t: '그 자리를 떠난다', go: '@back' }] },
+        escape: { title: '상처를 사는 사람', text: ['흰 천이 보이지 않을 때까지 달렸다.'], choices: [{ t: '그 자리를 떠난다', go: '@back' }] },
+        gone: { title: '상처를 사는 사람', text: ['천막 뒤로 발자국이 이어졌다. 흰 붕대 끝이 흙먼지 속으로 사라졌다.'], choices: [{ t: '그 자리를 떠난다', go: '@back' }] }
+      }
+    },
+    iceChoir: {
+      name: '얼어붙은 성가대',
+      types: ['mountain', 'cave', 'monster'],
+      weight: 2,
+      start: 'meet',
+      scenes: {
+        meet: {
+          title: '한 사람 모자란 합창',
+          text: [{ art: 'iceChoir' }, '바위 틈에서 여럿이 노래했다. 입을 벌린 얼음 얼굴들 사이에 내 얼굴만 한 자리가 하나 비어 있었다. 내 숨이 그쪽으로 하얗게 빨려 들어갔다.'],
+          choices: [
+            { t: '화음의 중심에 선 얼음상을 깨뜨린다', battle: { enemy: 'iceChoir', win: 'won', talked: 'peace', fled: 'escape', gone: 'gone' } },
+            { t: '귀를 막고 비탈을 내려간다', do: { time: 30 }, go: '@back' }
+          ]
+        },
+        won: { title: '한 사람 모자란 합창', text: ['산 아래에서 대답하듯 작은 종 하나가 울렸다.'], choices: [{ t: '그 자리를 떠난다', go: '@back' }] },
+        peace: { title: '한 사람 모자란 합창', text: ['마침내 노래가 끝났다. 빈자리에는 조용히 눈이 쌓였다.'], choices: [{ t: '그 자리를 떠난다', go: '@back' }] },
+        escape: { title: '한 사람 모자란 합창', text: ['산 아래까지 한 음이 따라왔다.'], choices: [{ t: '그 자리를 떠난다', go: '@back' }] },
+        gone: { title: '한 사람 모자란 합창', text: ['바위 틈에 귀를 대 봤다. 내 숨소리만 돌아왔다.'], choices: [{ t: '그 자리를 떠난다', go: '@back' }] }
+      }
+    },
+    sewingBoat: {
+      seeks: ['needleCase', 'silkreel'],
+      name: '바늘배 재봉사',
+      types: ['road', 'water', 'person'],
+      start: 'stall',
+      weight: 2,
+      repeat: true,
+      allyChoice: false,
+      scenes: {
+        stall: {
+          title: '바늘배 재봉사',
+          text: [
+            { art: 'sewingBoat' },
+            '길섶에 쪽배가 한 척 올라와 있었다. 돛에는 주머니가 한가득 달려 있었다. 재봉사가 노를 젓듯 발판을 밟자 바늘이 오르내렸다.',
+            '"군의관에게 빌려준 바늘집을 찾고 있어. 돌려주면 덧주머니 하나 내주지. 안개 실타래로도 만들어 줄 수 있고."'
+          ],
+          choices: [
+            { t: '물건을 살펴본다', shop: 'sewingBoat' },
+            { t: '군의관의 바늘집을 돌려주고 덧주머니를 받는다', do: { item: { needleCase: -1, packPatch: 1 } }, go: 'returnCase' },
+            { t: '안개 실타래 하나로 덧주머니를 주문한다', do: { time: 30, item: { silkreel: -1, packPatch: 1 } }, go: 'sew' },
+            { t: '짐을 풀지 않고 바로 한 칸 덧대 달라고 한다 (두 닢)', do: { money: -2, bag: 1, time: 30 }, go: 'fit' },
+            { t: '인사를 하고 떠난다', go: '@back' }
+          ]
+        },
+        returnCase: {
+          title: '돌아온 바늘',
+          text: ['재봉사는 바늘 수를 세어 보더니 가장 안쪽에 아껴 둔 주머니를 떼어 주었다. "가방에 직접 묶어야 해. 매듭은 두 번."'],
+          choices: [{ t: '다른 물건도 본다', go: 'stall' }, { t: '인사를 하고 떠난다', go: '@back' }]
+        },
+        sew: {
+          title: '매듭 두 번',
+          text: ['안개 실이 바늘귀를 지나자 희미한 솔기만 남았다. 가방에 묶을 끈까지 달린 덧주머니다.'],
+          choices: [{ t: '다른 물건도 본다', go: 'stall' }, { t: '인사를 하고 떠난다', go: '@back' }]
+        },
+        fit: {
+          title: '빈칸 하나',
+          text: ['바늘이 멈췄다. 옆구리를 더듬자 손 하나가 쏙 들어갔다. 손끝에 새 가죽 냄새가 묻었다.'],
+          choices: [{ t: '다른 물건도 본다', go: 'stall' }, { t: '인사를 하고 떠난다', go: '@back' }]
+        }
+      }
+    },
+    bellFoundry: {
+      seeks: ['bellShard', 'frozenNote'],
+      name: '나루터 종장이',
+      types: ['mountain', 'water', 'road', 'person'],
+      start: 'stall',
+      weight: 2,
+      repeat: true,
+      allyChoice: false,
+      scenes: {
+        stall: {
+          title: '나루터 종장이',
+          text: [
+            { art: 'bellFoundry' },
+            '종마다 물고기 하나가 새겨져 있었다. 망치를 쥔 노인이 귀를 기울였다. "멀쩡한 건 소리가 금방 죽어. 깨진 게 오래 울지."',
+            '"우리 종편을 가져오면 찬 쇠라도 두드려 펴 주겠네. 산에서 얼어붙은 음표를 들고 오면 새 물건도 꺼내 놓고."'
+          ],
+          choices: [
+            { t: '물건을 살펴본다', shop: 'bellFoundry' },
+            { t: '금 간 종편으로 착용 장비를 모두 수리한다', do: { item: { bellShard: -1 }, repair: true }, go: 'hammer' },
+            {
+              t: '얼어붙은 음표로 새 종을 주조한다 (한 번)',
+              show: { not: 'rangNewBell' },
+              do: { item: { frozenNote: -1 }, flag: 'rangNewBell', shop: { bellFoundry: { stock: { frostrod: 1 }, money: 2 } }, xp: 3 },
+              go: 'tune'
+            },
+            { t: '인사를 하고 떠난다', go: '@back' }
+          ]
+        },
+        hammer: {
+          title: '쇠를 펴는 소리',
+          text: ['종편이 얇아질 때마다 장비의 찌그러진 곳이 펴졌다. 노인은 남은 쇳조각을 모루 밑에 밀어 넣었다.'],
+          choices: [{ t: '다른 물건도 본다', go: 'stall' }, { t: '인사를 하고 떠난다', go: '@back' }]
+        },
+        tune: {
+          title: '첫 울림',
+          text: ['종이 울리자 강 위에 얇은 얼음이 잡혔다. "이제 이걸 내놔도 되겠구먼." 노인이 서리 맺힌 약초 막대를 좌판에 걸었다.'],
+          choices: [{ t: '다른 물건도 본다', go: 'stall' }, { t: '인사를 하고 떠난다', go: '@back' }]
+        }
+      }
+    },
+    leafKitchen: {
+      seeks: ['briarFruit'],
+      name: '잎사귀 국밥집',
+      types: ['field', 'forest', 'road', 'person'],
+      start: 'stall',
+      weight: 2,
+      repeat: true,
+      allyChoice: false,
+      scenes: {
+        stall: {
+          title: '잎사귀 국밥집',
+          text: [{ art: 'leafKitchen' }, '넓은 잎을 국자에 씌우고 뜨거운 국을 부었다. 잎이 오므라들며 그릇이 됐다. 아이가 내 몫의 잎도 한 장 꺾었다.', '"뿔찔레 열매 있으면 여기서 끓여 줄까? 아니면 졸여서 싸 줄까?"'],
+          choices: [
+            { t: '물건을 살펴본다', shop: 'leafKitchen' },
+            { t: '뿔찔레 열매를 끓여 먹는다 (체력과 기력 +2)', do: { item: { briarFruit: -1 }, hp: 2, en: 2 }, go: 'broth' },
+            { t: '열매 하나를 과자로 졸여 간다', do: { item: { briarFruit: -1, candy: 1 }, time: 30 }, go: 'sweet' },
+            { t: '장작을 패고 한 그릇 얻어먹는다 (한 번)', show: { not: 'splitKitchenWood' }, do: { time: 60, hp: 1, flag: 'splitKitchenWood' }, go: 'wood' },
+            { t: '인사를 하고 떠난다', go: '@back' }
+          ]
+        },
+        broth: {
+          title: '마지막 한 모금',
+          text: ['처음에는 시었다. 그릇을 기울일수록 단맛이 났다. 마지막에는 잎까지 씹어 먹었다.'],
+          choices: [{ t: '다른 물건도 본다', go: 'stall' }, { t: '인사를 하고 떠난다', go: '@back' }]
+        },
+        sweet: {
+          title: '잎에 싼 과자',
+          text: ['아이가 식힌 열매를 잎으로 꼭꼭 싸 주었다. "하루 뒤가 제일 맛있어. 난 못 기다려 봤지만."'],
+          choices: [{ t: '다른 물건도 본다', go: 'stall' }, { t: '인사를 하고 떠난다', go: '@back' }]
+        },
+        wood: {
+          title: '나무 한 단',
+          text: ['딱 한 단을 패고 나니 국이 알맞게 식었다. 아이가 숟가락을 돌려받을 때까지 앞에 앉아 기다렸다.'],
+          choices: [{ t: '다른 물건도 본다', go: 'stall' }, { t: '인사를 하고 떠난다', go: '@back' }]
+        }
+      }
+    },
+    paperMarket: {
+      seeks: ['inkWing'],
+      name: '백지 장수',
+      types: ['cave', 'forest', 'road', 'person'],
+      start: 'stall',
+      weight: 2,
+      repeat: true,
+      allyChoice: false,
+      scenes: {
+        stall: {
+          title: '백지 장수',
+          text: [{ art: 'paperMarket' }, '나무 사이에 마른 종이가 걸려 있었다. 바람이 불자 종이마다 다른 사람 목소리가 났다.', '"먹빛 날개 한 장이면 잃어버린 글을 읽어 줄게요. 들리는 대로 받아 적어도 좋고, 당신 얘기를 써도 좋아요."'],
+          choices: [
+            { t: '물건을 살펴본다', shop: 'paperMarket' },
+            { t: '먹빛 날개에서 길 잃은 사람의 기록을 읽는다', do: { item: { inkWing: -1 }, xp: 3 }, go: 'read' },
+            { t: '날개에 내 이야기를 적어 장수에게 판다 (두 닢)', do: { item: { inkWing: -1 }, money: 2 }, go: 'sell' },
+            { t: '봉한 종이 한 장을 한 닢에 산다', do: { money: -1 }, chance: { p: 0.55, trait: 'sense', win: 'map', lose: 'receipt' } },
+            { t: '인사를 하고 떠난다', go: '@back' }
+          ]
+        },
+        read: {
+          title: '돌아오는 길',
+          text: ['같은 갈림길을 열두 번 지나친 사람의 기록이었다. 열세 번째 줄에는 집까지 가는 길이 한 획으로 그려져 있었다.'],
+          choices: [{ t: '다른 물건도 본다', go: 'stall' }, { t: '인사를 하고 떠난다', go: '@back' }]
+        },
+        sell: {
+          title: '처음 보는 글씨',
+          text: ['내 얘기를 적은 종이가 팔렸다. 저 멀리서 내 목소리가 내 발음으로 흥정을 시작했다.'],
+          choices: [{ t: '다른 물건도 본다', go: 'stall' }, { t: '인사를 하고 떠난다', go: '@back' }]
+        },
+        map: {
+          title: '약초밭 지도',
+          text: ['종이를 뒤집자 발밑의 돌이 그려져 있었다. 돌을 들추니 그 아래 약초 두 포기가 자라고 있었다.'],
+          choices: [{ t: '다른 물건도 본다', go: 'stall' }, { t: '인사를 하고 떠난다', go: '@back' }],
+          on: { item: { herb: 2 } }
+        },
+        receipt: {
+          title: '영수증',
+          text: ['"백지 한 장, 한 닢. 정히 받았음." 뒷면은 깨끗했다. 장수는 웃지도 않았다. "써 드린 대로잖아요."'],
+          choices: [{ t: '다른 물건도 본다', go: 'stall' }, { t: '인사를 하고 떠난다', go: '@back' }]
+        }
+      }
+    },
     // [추가 2026-11-25] 장비의 저주를 처음 만나는 인카운트. 걸치기 전의 단서(까마귀, 직감)가 있다.
     hangedCoat: {
       name: '나무에 걸린 외투',
@@ -3242,6 +3503,119 @@ RPG.addEncounters({
     }
   },
   enemies: {
+    bellCrab: {
+      name: '종을 멘 집게',
+      art: 'bellCrab',
+      desc: '깨진 종을 등딱지 삼아 옆으로 걷는다. 종이 기울면 집게가 나온다.',
+      hp: 4,
+      en: 3,
+      speed: 2,
+      grade: 5,
+      weak: ['blunt'],
+      death: 'bellCrab',
+      xp: 2,
+      remains: { bellShard: 1 },
+      intro: '종 안에서 집게가 부딪친다.',
+      actions: [
+        { name: '집게질', type: 'body', dmg: 1, w: 3, say: '손가락 굵기의 집게가 발등을 문다.' },
+        { name: '종 속으로', type: 'guard', w: 2, say: '다리 열 개가 종 안으로 쏙 들어간다.' },
+        { name: '종 들어 올리기', type: 'charge', w: 3, say: '종 밑으로 하얀 배가 보인다.' },
+        { name: '낙종', type: 'body', dmg: 3, w: 1, say: '종이 통째로 쏟아진다. 물기둥이 치솟는다.', charged: true }
+      ],
+      talk: [{ t: '소매를 물에 담가 힘을 뺀다', trait: 'sense', p: 0.6, yes: '집게가 느슨해졌다. 녀석은 빈 소매를 몇 번 만지다 놓았다.', no: '집게가 손목까지 기어 올라왔다.' }],
+      fall: '빈 종이 길게 울었다. 속에 박힌 청동 조각 하나가 물가로 굴러 나왔다.'
+    },
+    inkMoth: {
+      name: '글 먹는 나방',
+      art: 'inkMoth',
+      desc: '날개 양쪽에 서로 다른 필체가 비친다. 마력을 다 쓰면 날아간다.',
+      hp: 2,
+      en: 2,
+      speed: 5,
+      grade: 4,
+      weak: ['fire'],
+      death: 'inkMoth',
+      xp: 2,
+      remains: { inkWing: 1 },
+      intro: '날개 양쪽에 서로 다른 필체가 비친다. 마력을 다 쓰면 날아간다.',
+      actions: [
+        { name: '먹물 번짐', type: 'magic', dmg: 1, w: 4, say: '검은 얼룩이 눈앞을 덮는다.', en: 1, elem: 'dark' },
+        { name: '비늘 털기', type: 'guard', w: 1, say: '마른 종이 부딪치는 소리가 난다.' },
+        { name: '책갈피 사이로', type: 'flee', w: 8, say: '모퉁이를 접듯 날개를 접더니 사라진다.', hpBelow: 1 }
+      ],
+      talk: [{ t: '흙바닥에 길게 글씨를 쓴다', trait: 'focus', p: 0.65, yes: '한 획을 다 먹기도 전에 다음 획으로 옮겨 간다.', no: '더 진한 먹 냄새를 찾고 있다.' }],
+      fall: '날개에서 글자들이 후드득 떨어졌다. 한 자만이 날개에 붙은 채 남았다.'
+    },
+    briarStag: {
+      name: '가시관 수사슴',
+      art: 'briarStag',
+      desc: '뿔에 얽힌 찔레가 눈을 찌른다. 땅을 긁은 뒤 직선으로 달려든다.',
+      hp: 4,
+      en: 4,
+      speed: 3,
+      grade: 6,
+      weak: ['slash'],
+      death: 'briarStag',
+      xp: 3,
+      remains: { briarFruit: 1 },
+      intro: '뿔에 얽힌 찔레가 눈을 찌른다. 땅을 긁은 뒤 직선으로 달려든다.',
+      actions: [
+        { name: '앞발굽', type: 'body', dmg: 1, w: 3, say: '앞발이 어깨를 내리찍는다.' },
+        { name: '땅 긁기', type: 'charge', w: 2, say: '발굽 아래 검은 흙이 패인다.' },
+        { name: '가시뿔 돌진', type: 'body', dmg: 3, w: 1, say: '가시관이 허리 높이로 파고든다.', charged: true, elem: 'pierce' },
+        { name: '덤불로', type: 'flee', w: 5, say: '사슴이 덤불을 헤치고 달아난다.', hpBelow: 1 }
+      ],
+      talk: [{ t: '움직이지 않고 뿔에 걸린 가지를 풀어 준다', trait: 'craft', p: 0.55, yes: '가시가 하나씩 빠졌다. 사슴이 이마를 손바닥에 비볐다.', no: '가지가 팽팽해지며 사슴이 몸을 틀었다.' }],
+      fall: '덤불에 걸린 뿔 끝에서 붉은 열매 한 송이가 떨어졌다.'
+    },
+    boneMedic: {
+      name: '전장의 봉합사',
+      art: 'boneMedic',
+      desc: '제 상처부터 꿰매고 돌아오는 떠돌이 군의관. 한 번 쓸 약초가 남아 있다.',
+      hp: 4,
+      en: 2,
+      speed: 3,
+      grade: 6,
+      weak: ['fire'],
+      death: 'boneMedic',
+      xp: 3,
+      remains: { needleCase: 1 },
+      weapon: 'sabre',
+      dur: 3,
+      items: { herb: 1 },
+      intro: '제 상처부터 꿰매고 돌아오는 떠돌이 군의관. 한 번 쓸 약초가 남아 있다.',
+      actions: [
+        { name: '칼끝', type: 'weapon', dmg: 1, w: 4, say: '작은 칼이 옷솔기를 가른다.' },
+        { name: '응급 처치', type: 'item', w: 5, say: '사내가 지혈초를 씹어 제 상처에 붙인다.', item: 'herb' },
+        { name: '팔꿈치', type: 'body', dmg: 1, w: 1, say: '팔꿈치로 턱을 밀친다.' },
+        { name: '천막 걷기', type: 'flee', w: 3, say: '흰 천이 시야를 가렸다. 사내가 사라졌다.', hpBelow: 1 }
+      ],
+      talk: [{ t: '진료비 한 닢을 내고 영수증을 요구한다', trait: 'social', p: 0.85, yes: '사내가 영수증을 쓰는 동안 칼은 탁자에 있었다.', no: '"왕진료가 빠졌잖소."', do: { money: -1 } }],
+      fall: '천막 뒤로 줄지어 걸린 붕대가 바람에 풀렸다. 가죽 바늘집 하나를 챙겼다.'
+    },
+    iceChoir: {
+      name: '얼어붙은 성가대',
+      art: 'iceChoir',
+      desc: '여러 목소리가 한곳에 모이면 냉기가 폭발한다. 목소리가 마르면 얼음 손을 뻗는다.',
+      hp: 5,
+      en: 4,
+      speed: 2,
+      grade: 7,
+      weak: ['fire'],
+      death: 'iceChoir',
+      xp: 3,
+      remains: { frozenNote: 1 },
+      intro: '여러 목소리가 한곳에 모이면 냉기가 폭발한다. 목소리가 마르면 얼음 손을 뻗는다.',
+      actions: [
+        { name: '서리 숨결', type: 'magic', dmg: 1, w: 2, say: '찬 숨이 목구멍을 긁는다.', en: 1, elem: 'ice' },
+        { name: '들숨', type: 'charge', w: 4, say: '모든 얼굴이 동시에 숨을 들이켠다.' },
+        { name: '겨울 화음', type: 'magic', dmg: 3, w: 1, say: '긴 화음이 뼛속까지 얼린다.', charged: true, en: 2, elem: 'ice' },
+        { name: '얼음 손', type: 'body', dmg: 1, w: 2, say: '얼음 손이 멱살을 잡는다.' },
+        { name: '침묵', type: 'flee', w: 4, say: '얼음 얼굴이 바위 속으로 가라앉는다.', hpBelow: 1 }
+      ],
+      talk: [{ t: '빠진 마지막 음을 낮게 흥얼거린다', trait: 'focus', p: 0.5, yes: '빈자리가 내 목소리로 채워졌다.', no: '음이 맞지 않았다. 얼음 사이에 금이 갔다.' }],
+      fall: '마지막 음이 깨져 손바닥 위에 떨어졌다. 귀에 대 보니 아직도 가늘게 울렸다.'
+    },
     // [추가 2026-11-28] 야영지의 도적(campBandits) · 여관 주인(quietInn). 등급은 js/rules.js GRADE 눈대중
     roadbandit: {
       art: 'roadbandit',
@@ -3718,6 +4092,12 @@ RPG.addEncounters({
     }
   },
   items: {
+    bellShard: { name: '금 간 종편', desc: '종편 안쪽에 작은 물고기 모양의 압인이 있다.', price: 1, shop: false },
+    inkWing: { name: '먹빛 날개', desc: '빛에 비추면 종이 한 장 분량의 글씨가 떠오른다.', price: 1, shop: false },
+    briarFruit: { name: '뿔찔레 열매', desc: '짐승의 뿔에 뿌리를 내린 찔레의 열매. 끓이면 단내가 난다.', price: 1, shop: false },
+    needleCase: { name: '군의관의 바늘집', desc: '가죽을 뚫는 굽은 바늘이 들어 있다. 안쪽에 재봉사의 주소가 적혀 있다.', price: 1, shop: false },
+    frozenNote: { name: '얼어붙은 음표', desc: '얼음 속에 갇힌 마지막 음. 손에 올려도 녹지 않는다.', price: 1, shop: false },
+    packPatch: { name: '가방 덧주머니', desc: '끈 두 개를 가방 옆 고리에 묶는다. 전투 중에는 사용할 수 없다.', effect: '사용 시 이번 모험 동안 소지품 +1칸', price: 2, use: { bag: 1 } },
     button: {
       name: '검은 단추',
       shop: false, // [추가 2026-11-28] 무작위 상인이 들여놓지 않는다(이야기에 쓰이거나 단 하나뿐인 물건)
@@ -3915,6 +4295,11 @@ RPG.addEncounters({
   },
   knowledge: {},
   deaths: {
+    bellCrab: { name: '물에 잠긴 종소리', hint: '종을 들어 올릴 때 타격으로 끊거나 다음 차례를 막아 보자.' },
+    inkMoth: { name: '지워진 발자국', hint: '빠르지만 마력이 적다. 방어하며 버티거나 눈가루로 차례를 늦춰 보자.' },
+    briarStag: { name: '붉은 두 갈래', hint: '발굽이 흙을 파기 시작하면 베기로 덩굴을 노리자.' },
+    boneMedic: { name: '마지막 한 땀', hint: '지혈초가 하나 있다. 약을 쓰기 전에 연속으로 공격하거나 진료비를 내자.' },
+    iceChoir: { name: '비어 있던 자리', hint: '화음이 모일 때 불을 쓰자. 마력이 떨어지면 큰 마법은 더 나오지 않는다.' },
     // [추가 2026-11-28] 야영지·여관의 죽음
     campfire: { name: '꺼진 모닥불', hint: '불가에서는 등을 지키며 잘 것. 숯칠한 얼굴은 먹을 것과 말에 약하다.' },
     innkeeper: { name: '안에서 잠긴 문', hint: '장부의 이름이 모두 같은 필체라면 그 여관에서 자지 말 것. 칼을 치켜들면 막을 것.' },
@@ -3955,6 +4340,21 @@ RPG.addEncounters({
     }
   },
   art: {
+    bellCrab: { glyph: '🦀', alt: '종을 멘 집게' },
+    bellShard: { glyph: '🔔', alt: '금 간 종편' },
+    inkMoth: { glyph: '🦋', alt: '글 먹는 나방' },
+    inkWing: { glyph: '🪶', alt: '먹빛 날개' },
+    briarStag: { glyph: '🦌', alt: '가시관 수사슴' },
+    briarFruit: { glyph: '🍒', alt: '뿔찔레 열매' },
+    boneMedic: { glyph: '🪡', alt: '전장의 봉합사' },
+    needleCase: { glyph: '🧷', alt: '군의관의 바늘집' },
+    iceChoir: { glyph: '🧊', alt: '얼어붙은 성가대' },
+    frozenNote: { glyph: '❄️', alt: '얼어붙은 음표' },
+    packPatch: { glyph: '👝', alt: '가방 덧주머니' },
+    sewingBoat: { glyph: '🧵', alt: '바늘배 재봉사' },
+    bellFoundry: { glyph: '🔨', alt: '나루터 종장이' },
+    leafKitchen: { glyph: '🍲', alt: '잎사귀 국밥집' },
+    paperMarket: { glyph: '📜', alt: '백지 장수' },
     thug: { glyph: '👊', alt: '이 빠진 불량배' },
     boar: { glyph: '🐗', alt: '어미 멧돼지' },
     mimic: { glyph: '🧰', alt: '이빨 난 상자' },
@@ -4005,13 +4405,17 @@ RPG.addEncounters({
     starwater: { glyph: '✨' }
   },
   shops: {
+    sewingBoat: { name: '바늘배 재봉사', kind: 'leather', hello: '"짐은 늘고 어깨는 두 개지. 옆에 하나 더 달아 봐."', money: 4, stock: { packPatch: 2, foodpouch: 1 }, random: 1 },
+    bellFoundry: { name: '나루터 종장이', kind: 'smith', hello: '"이 빠진 칼은 소리가 먼저 알아."', money: 4, stock: { club: 1, spear: 1 }, repair: 3, random: 1 },
+    leafKitchen: { name: '잎사귀 국밥집', kind: 'food', hello: '"그릇은 먹어도 돼. 숟가락은 두고 가."', money: 4, stock: { bread: 3, candy: 1 } },
+    paperMarket: { name: '백지 장수', kind: 'magic', hello: '"읽기 전까지는 어느 쪽이 앞면인지 몰라요."', money: 4, stock: { tonic: 2, sand: 2 }, random: 1 },
     // [추가 2026-11-28] 가죽 상인: 음식 주머니 하나는 늘, 나머지 둘은 천·가죽 방어구·주머니 중 무작위
     leatherShop: {
       name: '널어 둔 가죽',
       kind: 'leather',
       hello: '"만져 봐. 손에 붙으면 좋은 가죽이야."',
       money: 3,
-      stock: { foodpouch: 1 },
+      stock: { foodpouch: 1, packPatch: 1 },
       random: 2
     },
     tinkerShop: {

@@ -14,7 +14,14 @@
     if (b.charged && has('item:sand')) return 'item:sand';
     if (b.charged && nextIsEnemy && b.hp > 2) return 'guard';
     if (s.en < 1 && R.skillsOf(s).length && has('item:tonic')) return 'item:tonic';
-    if (b.guard) { if (has('item:firepot')) return 'item:firepot'; if (!has('skill:')) return 'guard'; }
+    if (b.guard) {
+      if (has('item:firepot')) return 'item:firepot';
+      // 무기가 부러져 상대가 방어만 할 수 있으면 기다려도 방어가 풀리지 않는다.
+      if (!has('skill:')) {
+        if (R.enemyActions(s).some(x => x.can && x.a.type !== 'guard')) return 'guard';
+        return (has('talk:') || has('flee')).id;
+      }
+    }
     const at = A.filter(a => a.group === 'attack').sort((x, y) => parseInt(y.info.slice(3)) - parseInt(x.info.slice(3)));
     return (at[0] && !(at[0].info.includes('죽는다')) ? at[0] : has('flee') || has('guard')).id;
   };
