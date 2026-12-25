@@ -57,7 +57,7 @@
     (sc.choices || []).forEach(c => {
       const k = kindOf(c);
       if (k) { lines.push(`> ${c.t || ''} ⟨${k}⟩`); return; }
-      const { out, rest } = doText(c.do), extra = Object.keys(rest).length + ['need', 'show', 'enc'].filter(x => c[x]).length;
+      const { out, rest } = doText(c.do), extra = Object.keys(rest).length + ['need', 'show', 'enc', 'arrival'].filter(x => c[x]).length;
       const to = c.go === '@back' ? '원래 길' : c.go || '';
       const title = c.go && o.scenes[c.go] && o.scenes[c.go].title && o.scenes[c.go].title !== c.go ? ` (${o.scenes[c.go].title})` : '';
       lines.push(`> ${c.t || ''}${out.length ? ' [' + out.join(', ') + ']' : ''} → ${to}${title}${extra ? ' ⟨+조건 등 ' + extra + '⟩' : ''}`);

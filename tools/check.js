@@ -14,6 +14,78 @@ R.startBattle = (s, ...a) => { raw.startBattle(s, ...a); R.leaveBattle(s); };
 const PRE = { soldier: { weapon: 'sabre' }, herbalist: { weapon: 'sickle', agility: 1 }, mage: { weapon: 'staff' } };
 const NG = (k) => { const p = PRE[k]; return p ? R.newGame({ weapon: p.weapon, traits: p.agility ? { agility: 1 } : {} }) : R.newGame(); };
 
+// 후속 선택은 선행 사건을 겪은 뒤 한 번만 열린다.
+{
+  for (const [id, flag] of Object.entries({ nightWolves: 'wolfFriend', starvedPack: 'dogMourned', tinker: 'pushedCart', brokenBridge: 'heardFord', refugeeFire: 'fordPass' })) {
+    const s = R.newAdventure({ packs: [] }), e = R.ENCOUNTERS[id], key = R.encKey(id, e.start);
+    s.detour = 'wander:road';
+    R.enter(s, key);
+    const follow = () => R.choices(s).find(x => x.c.go === R.encKey(id, e.followUp));
+    assert(!follow());
+    s.flags[flag] = true;
+    assert(R.choose(s, follow().i) && s.flags[e.followUp]);
+    R.enter(s, key);
+    assert(!follow());
+  }
+  const s = R.newAdventure({ packs: [] });
+  R.choose(s, 0, () => 0.5);
+  assert(R.encOf(s.scene));
+  R.enter(s, 'enc:tinker/cartPaid');
+  const camp = R.choices(s).find(x => x.c.go === 'wander:camp');
+  assert(camp);
+  const copy = R.copy(s);
+  R.choose(copy, camp.i);
+  assert(copy.scene === 'wander:camp' && !copy.detour);
+  const time = s.time;
+  R.choose(s, 0, () => 0.5);
+  assert(R.encOf(s.scene) && s.time === time + 60 && s.adv.steps === 2);
+}
+
+// 뜻밖의 결과는 선택 비용과 도착 장면의 효과를 모두 대체한다.
+{
+  const play = (key, target, roll) => {
+    const s = R.newGame({ weapon: 'sabre', traits: {} });
+    if (R.encOf(key)) s.detour = 'square';
+    else {
+      s.adv = R.packAdv('aimlessRoad');
+      s.flags.arWithHer = true;
+      s.decks.deshTest = ['ar_t07'];
+    }
+    R.enter(s, key);
+    const x = R.choices(s).find(x => x.c.go === target && !x.blocked);
+    assert(x && R.choose(s, x.i, () => roll), key);
+    return s;
+  };
+  const grab = n => play('enc:shrineBowls/shrine', 'enc:shrineBowls/grab', n);
+  const { hp, money, en } = R.RULES.START;
+  for (const n of [0, 0.099, 0.10, 0.299, 0.30, 0.99]) {
+    const s = grab(n);
+    assert.deepStrictEqual([s.hp, s.en, s.money], [hp - (n >= 0.30 ? 1 : 0), en - (n >= 0.30 ? 2 : 0), money + (n < 0.10 ? 1 : 0)]);
+    assert.strictEqual(s.scene, n < 0.30 ? 'square' : 'enc:shrineBowls/grab');
+  }
+  for (const n of [0, 0.049, 0.05, 0.99]) {
+    const s = play('enc:cairn/stones', 'enc:cairn/pray', n);
+    assert.strictEqual(s.money, money - (n >= 0.05 ? 1 : 0));
+  }
+  for (const n of [0, 0.15, 0.5]) {
+    const s = play('ar_t01', 'ar_t01b', n);
+    assert.strictEqual(s.trust.deshTest || 0, n === 0 ? 1 : n === 0.15 ? 0 : -1);
+    assert.strictEqual(s.money, n < 0.3 ? money : money + 2);
+    assert.strictEqual(s.scene, 'ar_t01b');
+    if (n < 0.3) {
+      const story = R.SCENES.ar_t01.trialTwist;
+      assert.deepStrictEqual(s.log.at(-1).text, [R.say(s, n === 0 ? story.lucky : story.quiet)]);
+    }
+    assert.strictEqual(s.decks.deshTest.length, 1);
+  }
+  assert.strictEqual(play('ar_t01', 'ar_t01a', 0.01).trust.deshTest, undefined);
+  for (const id of R.DECKS.deshTest.cards) {
+    const sc = R.SCENES[id];
+    assert(sc.trialTwist.quiet);
+    if (sc.choices.some(c => c.go && c.do?.trust?.deshTest < 0)) assert(sc.trialTwist.lucky);
+  }
+}
+
 // ── 전투 규칙 ──
 const start = (bg, enemy, rnd) => { const s = NG(bg); R.startBattle(s, { enemy, win: 'nightWin', fled: 'endForest', talked: 'nightTalked', gone: 'nightTalked' }, rnd || (() => 0)); return s; };
 { // 빠른 쪽이 먼저, 느린 상대에게는 연달아
@@ -298,7 +370,7 @@ const start = (bg, enemy, rnd) => { const s = NG(bg); R.startBattle(s, { enemy, 
         const e = R.encOf(t.scene); assert(!e || !P.encounters.includes(e), '팩 없이 마을 인카운트: ' + e);
         once.forEach(id => assert(!(t.met[id] > 1), '한 판에 두 번: ' + id));
       });
-      if (s.mode === 'dead') { const r = R.retry(s); assert(r.adv && R.isWanderScene(r.scene)); }
+      if (s.mode === 'dead') { const r = R.retry(s); assert(r.adv && r.scene === s.checkpoint.scene && (R.isWanderScene(r.scene) || (R.encOf(r.scene) && r.detour === 'wander:road'))); }
       encs += s.adv.encs; lv += s.adv.levels; assert(/넘긴 만남 \d+/.test(R.runSummary(s)));
     }
     assert(encs > 200 && lv > 0, `길 만남 ${encs}, 성장 ${lv}`);
@@ -308,7 +380,7 @@ const start = (bg, enemy, rnd) => { const s = NG(bg); R.startBattle(s, { enemy, 
       const rnd = rng(run * 104729 + 7), s = R.newAdventure({ packs: ['village'] }, rnd); let steps = 0;
       walk(s, rnd, 1500, (t) => {
         if (t.adv.packs.village === 'wait') { assert(!village.has(t.scene), '들어가기 전 마을 장면'); const e = R.encOf(t.scene); assert(!e || !P.encounters.includes(e), '들어가기 전 마을 인카운트 ' + e); if (R.isWanderScene(t.scene)) steps++; }
-        if (t.adv.packs.village === 'done' && !t.adv.cur) { assert(!village.has(t.scene), '마친 뒤 마을 장면: ' + t.scene); ended += t.scene === 'wander:after' ? 1 : 0; }
+        if (t.adv.packs.village === 'done' && !t.adv.cur) { assert(!village.has(t.scene), '마친 뒤 마을 장면: ' + t.scene); ended += R.encOf(t.scene) ? 1 : 0; }
       });
       if (s.adv.packs.village !== 'wait') entered++;
       else assert(s.mode === 'dead', '마을 팩에 끝내 들어가지 못함');
@@ -321,7 +393,7 @@ const start = (bg, enemy, rnd) => { const s = NG(bg); R.startBattle(s, { enemy, 
       R.choose(s, R.choices(s).find(x => x.c.go === 'square').i, () => 0.99); assert.strictEqual(s.scene, 'square', '팩 안의 그날(timed)이 들어간 날부터 세어지지 않음');
       const endId = Object.keys(R.CHAPTERS[0].scenes).find(k => R.SCENES[k].end === 'castle'); R.enter(s, endId);
       assert.deepStrictEqual([s.mode, s.adv.packs.village], ['end', 'done']); assert(R.leavePack(s));
-      assert.deepStrictEqual([s.mode, s.scene, s.adv.cur, s.end], ['scene', 'wander:after', null, null]);
+      assert.deepStrictEqual([s.mode, s.adv.cur, s.end], ['scene', null, null]); assert(R.encOf(s.scene));
       for (let i = 0; i < 20; i++) { R.choose(s, 0, () => 0.01); R.closeShop(s); if (s.mode !== 'scene' || !R.isWanderScene(s.scene)) break; } assert(!village.has(s.scene)); }
     // 4) 문턱(중반·후반 팩)과 확률이 오르는 것
     { R.STORYPACKS.tmp = { id: 'tmp', name: '시험', difficulty: 'mid', chance: { base: 0, ramp: 0.5, max: 1 }, entry: 'journey' };
@@ -373,11 +445,20 @@ const start = (bg, enemy, rnd) => { const s = NG(bg); R.startBattle(s, { enemy, 
       assert(!r.startsWith('미완'), `2장 ${k} 끝나지 않음 ${s.scene}`); (tally[k] = tally[k] || {})[r] = (tally[k][r] || 0) + 1;
       if (k === 'seen') assert(!seen.includes('ar_meet') && !gotT.length && r !== 'gateTwo' && r !== 'bread', '그녀가 본 횃불의 길인데 동행함');
       if (k === 'castle' && seen.includes('ar_aFoot')) assert(new Set(gotT).size === 5, '시험은 다섯 개');
-      if (r === 'pause') assert(s.adv.packs.aimlessRoad === 'wait' && s.adv.tries.aimlessRoad === 0 && R.isWanderScene(s.scene));
+      if (r === 'pause') assert(s.adv.packs.aimlessRoad === 'wait' && s.adv.tries.aimlessRoad === 0 && R.encOf(s.scene));
       if (r === 'gateTwo') assert((s.trust.deshTest || 0) >= 5);
     }
     assert(tally.castle.gateTwo && tally.castle.bread, '2장 동행: 합격·탈락이 모두 나와야 ' + JSON.stringify(tally.castle));
-    assert(tally.none.pause && tally.none.gateAlone, '혼자: 멈춤과 도착이 모두 나와야 ' + JSON.stringify(tally.none));
+    assert(tally.none.pause, '혼자: 멈춤이 나와야 ' + JSON.stringify(tally.none));
+    // 희귀 결말은 무작위 표본에 의존하지 않고 안개부터 문까지 실제 선택으로 확인한다.
+    {
+      const s = R.newGame({ adv: R.packAdv('aimlessRoad'), start: 'ar_fog', traits: {} });
+      for (const dest of ['ar_fog2','ar_gate','ar_endGate']) {
+        const x = R.choices(s).find(({c,blocked}) => !blocked && (c.chance?.win === dest || c.go === dest));
+        assert(x && R.choose(s,x.i,()=>0) && s.scene === dest, '혼자 성문 경로 ' + dest);
+      }
+      assert.strictEqual(s.end, 'gateAlone');
+    }
     assert(tally.away && Object.keys(tally.roadT).some(e => e === 'gateTwo' || e === 'bread'), '다시 만남');
     // 소문을 못 들으면 멈추고, 세 번째로 들어오면 소문을 반드시 듣는다
     { const s = R.newAdventure({ packs: ['aimlessRoad'] }); R.enterPack(s, 'aimlessRoad'); R.enter(s, 'ar_miss'); R.choose(s, R.choices(s)[0].i);
@@ -512,6 +593,31 @@ console.log('만남', cnt2);
   { const s = R.newAdventure({ packs: ['aimlessRoad', 'castleDoor'] }); assert(!R.packOpen(s, 'castleDoor')); R.enterPack(s, 'aimlessRoad'); R.enter(s, 'ar_aGate'); assert(R.leavePack(s)); assert(s.adv.cur === 'castleDoor' && s.scene === 'c3_open2');
     const s2 = R.newAdventure({ packs: ['aimlessRoad', 'castleDoor'] }); R.enterPack(s2, 'aimlessRoad'); R.enter(s2, 'ar_endLost'); R.leavePack(s2); assert(s2.adv.cur === null && s2.adv.packs.castleDoor === 'wait'); }
   console.log('3장 완주', JSON.stringify(tally));
+}
+// [추가 2026-12-13] 이어지는 해금(작가 요청 T-11): 팩을 끝내 새 팩이 처음 열리면 이번 모험에 더한다
+{ const J = (x) => JSON.parse(JSON.stringify(x));
+  // 화면(js/ui.js commit)이 하는 일: 결말 전 meta 를 떠 두고, 결말·cleared 를 적은 뒤 R.adoptUnlocked
+  const finish = (s, meta) => { const before = J({ ends: meta.ends, cleared: meta.cleared || {} }); meta.ends[s.end] = 1; meta.cleared = meta.cleared || {}; meta.cleared[s.adv.cur] = 1; return R.adoptUnlocked(s, before, meta); };
+  const endAt = (s, pack, end) => { R.enterPack(s, pack); R.enter(s, Object.keys(R.CHAPTERS[R.STORYPACKS[pack].chapter].scenes).find(k => R.SCENES[k].end === end)); assert.strictEqual(s.mode, 'end'); };
+  // 처음 시작: 1장만 켜고 시작 → 1장을 '혼자 걷는 길'로 끝 → 2장이 더해지고 길로 돌아가면 문턱·확률대로 2장
+  { const meta = { ends: {} }, s = R.newAdventure({ packs: ['village'] }); endAt(s, 'village', 'road');
+    assert.deepStrictEqual(finish(s, meta), ['aimlessRoad']); assert.strictEqual(s.adv.packs.aimlessRoad, 'wait'); assert.deepStrictEqual(s.adv.opened, ['aimlessRoad']);
+    assert.deepStrictEqual(finish(s, meta), [], '같은 결말을 다시 그려도 두 번 더하지 않음');
+    R.leavePack(s); assert(s.adv.cur === null && R.encOf(s.scene));
+    s.adv.encs = 99; s.adv.levels = 9; let got = null; for (let i = 0; i < 40 && !got; i++) got = R.rollPack(s, Math.random); assert.strictEqual(got, 'aimlessRoad', '길로 돌아가면 더해진 2장이 나온다');
+    // 2장을 끝내면 3장이 더해진다
+    endAt(s, 'aimlessRoad', 'bread'); assert.deepStrictEqual(finish(s, meta), ['castleDoor']); assert.strictEqual(s.adv.packs.castleDoor, 'wait'); }
+  // follows: 1장을 '성으로 가는 길'로 끝내면 더해진 2장으로 곧장
+  { const meta = { ends: {} }, s = R.newAdventure({ packs: ['village'] }); R.enterPack(s, 'village'); s.flags.metWoman = true; R.enter(s, Object.keys(R.CHAPTERS[0].scenes).find(k => R.SCENES[k].end === 'castle'));
+    finish(s, meta); R.leavePack(s); assert.deepStrictEqual([s.adv.cur, s.scene], ['aimlessRoad', 'ar_aStart']); }
+  // 이미 열려 있던 2장을 일부러 끄고 시작했으면 1장을 끝내도 더하지 않는다
+  { const meta = { ends: {}, cleared: { village: 1 } }, s = R.newAdventure({ packs: ['village'] }); endAt(s, 'village', 'road');
+    assert.deepStrictEqual(finish(s, meta), []); assert(!('aimlessRoad' in s.adv.packs)); }
+  { const meta = { ends: { serve: 1 } }, s = R.newAdventure({ packs: ['village'] }); endAt(s, 'village', 'road'); assert.deepStrictEqual(finish(s, meta), [], '도감의 결말 기록으로 이미 열려 있던 팩'); }
+  // 처음부터 둘 다 켜고 시작한 판과 같다
+  { const meta = { ends: {} }, s = R.newAdventure({ packs: ['village'] }); endAt(s, 'village', 'road'); finish(s, meta);
+    assert.deepStrictEqual(Object.keys(s.adv.packs).sort(), ['aimlessRoad', 'village']); }
+  console.log('이어지는 해금 확인');
 }
 console.log(errs.length ? [...new Set(errs)].join('\n') : `검사 통과: 장면 ${Object.keys(R.SCENES).length}, 인카운트 ${Object.keys(R.ENCOUNTERS).length}, 죽음 ${Object.keys(R.DEATHS).length}, 끝 ${Object.keys(R.ENDS).length}`);
 process.exit(errs.length ? 1 : 0);

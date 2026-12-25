@@ -13,6 +13,8 @@ const PACKF = path.join(ROOT, 'data', process.env.STORYPACKS || 'storypacks.js')
 const ENCF = path.join(ROOT, 'data', process.env.ENCOUNTERS || 'encounters.js');
 const BACKUP = path.join(ROOT, 'data', 'backup'), ART = path.join(ROOT, 'art');
 const KEEP = 30;
+const verify = require('./verify');
+const { isDeepStrictEqual: equal } = require('node:util');
 let PORT = Number(process.env.PORT) || 8140;
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.txt': 'text/plain', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.mp3': 'audio/mpeg' }; // [수정 2026-11-27] 효과음
@@ -25,9 +27,9 @@ function readFile(file, fn) {
   vm.runInNewContext(text, { RPG: { [fn]: (c) => { got = c; } } }, { timeout: 1000 });
   return { data: JSON.parse(JSON.stringify(got)), version: hash(text) };
 }
-function loadPacks() {
+function loadPacks(file = PACKF) {
   if (!fs.existsSync(PACKF)) return { packs: null, packsVersion: '' };
-  const text = fs.readFileSync(PACKF, 'utf8'), got = [];
+  const text = fs.readFileSync(file, 'utf8'), got = [];
   vm.runInNewContext(text, { RPG: { addStoryPack: (p) => got.push(p) } }, { timeout: 1000 });
   return { packs: JSON.parse(JSON.stringify(got)), packsVersion: hash(text) };
 }
@@ -56,10 +58,51 @@ const toFile = (c) => "// '편집기 실행.bat' 으로 고칠 수 있다. 직�
 function backup(FILE) {
   fs.mkdirSync(BACKUP, { recursive: true });
   const d = new Date(), p = (n) => String(n).padStart(2, '0');
-  const name = `${path.basename(FILE, '.js')}_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.js`;
+  const name = `${path.basename(FILE, '.js')}_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}_${process.hrtime.bigint()}.js`;
   fs.copyFileSync(FILE, path.join(BACKUP, name));
   const mine = fs.readdirSync(BACKUP).filter(n => n.startsWith(path.basename(FILE, '.js') + '_')).sort();
   mine.slice(0, -KEEP).forEach(n => fs.unlinkSync(path.join(BACKUP, n)));
+}
+
+function project() {
+  const { encounters, encVersion, packs, packsVersion } = load();
+  const all = {}, versions = {};
+  for (const name of chapters()) {
+    const r = readFile(fileOf(name), 'addChapter');
+    all[name] = r.data; versions[name] = r.version;
+  }
+  return { chapters: all, versions, encounters, encVersion, packs, packsVersion, first: path.basename(FILE) };
+}
+function unchanged(data, old) {
+  const copy = {...data};
+  for (const k of Object.keys(copy)) if (!(k in old) && copy[k]?.constructor === Object && !Object.keys(copy[k]).length) delete copy[k];
+  return equal(copy, old);
+}
+function commit(jobs) {
+  const staged = [];
+  try {
+    for (const [file, data, serialize, fn] of jobs) {
+      const old = fs.readFileSync(file, 'utf8');
+      const text = keepComments(old, serialize(data)).text;
+      const read = [];
+      vm.runInNewContext(text, { RPG: { [fn]: o => read.push(o) } }, {timeout:1000});
+      if (!equal(JSON.parse(JSON.stringify(fn === 'addStoryPack' ? read : read[0])), data)) throw Error('저장 검증 실패 ' + path.basename(file));
+      const tmp = file + '.' + process.pid + '.tmp';
+      staged.push({ file, tmp, old });
+      fs.writeFileSync(tmp, text, 'utf8');
+      backup(file);
+    }
+    for (const job of staged) {
+      if (fs.readFileSync(job.file, 'utf8') !== job.old) throw Error('저장 중 원본이 변경되었습니다.');
+      fs.renameSync(job.tmp, job.file);
+      job.saved = true;
+    }
+  } catch (e) {
+    for (const job of staged) if (job.saved) fs.writeFileSync(job.file, job.old);
+    throw e;
+  } finally {
+    for (const job of staged) if (fs.existsSync(job.tmp)) fs.unlinkSync(job.tmp);
+  }
 }
 
 function body(req, limit) {
@@ -82,23 +125,46 @@ async function handle(req, res) {
   const CF = fileOf(url.searchParams.get('file'));
   if (p.startsWith('/api/chapter') && !CF) return send(400, { error: '그런 장 파일이 없습니다' });
   if (p === '/api/chapter' && req.method === 'GET') return send(200, load(CF));
-  if (p === '/api/chapter' && req.method === 'POST') {
+  if (p === '/api/project' && req.method === 'GET') return send(200, project());
+  if (p === '/api/history' && req.method === 'GET') {
+    const name = url.searchParams.get('file');
+    if (![...chapters(), path.basename(ENCF), path.basename(PACKF)].includes(name)) return send(400, {error:'파일 이름 오류'});
+    const names = fs.existsSync(BACKUP) ? fs.readdirSync(BACKUP).filter(n => n.startsWith(name.slice(0,-3) + '_') && /^\w+_\d{8}_\d{6}(_\d+)?\.js$/.test(n)).sort().reverse() : [];
+    const id = url.searchParams.get('id');
+    if (!id) return send(200, names);
+    if (!names.includes(id)) return send(404, {error:'기록이 없습니다'});
+    const file = path.join(BACKUP, id);
+    return send(200, {data: name === path.basename(PACKF) ? loadPacks(file).packs : readFile(file, CH_RE.test(name) ? 'addChapter' : 'addEncounters').data});
+  }
+  if ((p === '/api/project' || p === '/api/chapter') && req.method === 'POST') {
     const q = JSON.parse((await body(req, 20e6)).toString('utf8'));
-    if (!q.chapter || typeof q.chapter.scenes !== 'object') return send(400, { error: '이야기 내용이 없습니다' });
-    const jobs = [[CF, q.version, toFile(q.chapter)]];
-    if (q.encounters) jobs.push([ENCF, q.encVersion, toEncFile(q.encounters)]);
-    if (Array.isArray(q.packs) && fs.existsSync(PACKF)) jobs.push([PACKF, q.packsVersion, toPackFile(q.packs)]);
-    if (!q.force && jobs.some(([file, v]) => hash(fs.readFileSync(file, 'utf8')) !== v)) return send(409, { error: '파일이 밖에서 바뀌었습니다' });
-    for (const job of jobs) job[2] = keepComments(fs.readFileSync(job[0], 'utf8'), job[2]).text;
-    for (const [, , text] of jobs) vm.runInNewContext(text, { RPG: { addChapter() {}, addEncounters() {}, addStoryPack() {} } }, { timeout: 1000 }); // 읽을 수 있는 파일인지 먼저 확인
-    for (const [file, , text] of jobs) {
-      if (fs.readFileSync(file, 'utf8') === text) continue;
-      backup(file);
-      fs.writeFileSync(file + '.tmp', text, 'utf8');
-      fs.renameSync(file + '.tmp', file);
+    const now = project(), jobs = [], next = {...now, chapters:{...now.chapters}};
+    const single = p === '/api/chapter', name = path.basename(CF);
+    const edits = single ? {[name]: q.chapter} : q.chapters;
+    const conflict = () => send(409, {error:'원본이 바뀌었습니다. 현재 작업을 보관하고 변경 내용을 비교하세요.'});
+    if (!edits || (!single && !equal(Object.keys(edits).sort(), Object.keys(now.chapters).sort()))) return conflict();
+    for (const [n,c] of Object.entries(edits)) {
+      if (!Object.hasOwn(now.chapters,n) || now.versions[n] !== (single ? q.version : q.versions?.[n])) return conflict();
+      if (!unchanged(c,now.chapters[n])) jobs.push([fileOf(n),c,toFile,'addChapter']);
+      next.chapters[n] = c;
     }
-    const now = load(CF);
-    return send(200, { version: now.version, encVersion: now.encVersion, packsVersion: now.packsVersion });
+    if (q.encounters) {
+      if (q.encVersion !== now.encVersion) return conflict();
+      if (!unchanged(q.encounters, now.encounters)) jobs.push([ENCF,q.encounters,toEncFile,'addEncounters']);
+      next.encounters = q.encounters;
+    }
+    if (Array.isArray(q.packs)) {
+      if (q.packsVersion !== now.packsVersion) return conflict();
+      if (!equal(q.packs, now.packs)) jobs.push([PACKF,q.packs,toPackFile,'addStoryPack']);
+      next.packs = q.packs;
+    }
+    try {
+      const problems = verify(next).filter(e => e.level === '오류');
+      if (problems.length) return send(422,{error:problems.slice(0,5).map(e => [e.scene,e.msg].filter(Boolean).join(' ')).join('\n')});
+    } catch (e) { return send(422,{error:'구조 오류 ' + e.message}); }
+    commit(jobs);
+    const { versions, encVersion, packsVersion } = project();
+    return send(200, {versions,version:versions[name],encVersion,packsVersion});
   }
   if (p === '/api/art' && req.method === 'POST') {
     const ext = path.extname(url.searchParams.get('name') || '').toLowerCase();

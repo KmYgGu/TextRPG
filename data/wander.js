@@ -8,7 +8,6 @@ RPG.addWander({
   after: 'after', // 이야기 팩을 마치고 돌아오는 장면(팩에 returnTo 가 없을 때)
   startTime: '20:00',
   places: ['road', 'field', 'forest', 'mountain', 'cave', 'water'],
-  chain: 2, // [수정 2026-11-27] 길에서 만난 일이 끝나면 갈림길 없이 이어 걷는 횟수(한 걸음에 만남이 최대 1+chain 번). 0 이면 예전처럼 매번 갈림길
   scenes: {
     start: {
       title: '떠돌이',
@@ -17,40 +16,22 @@ RPG.addWander({
         '이름도, 가야 할 곳도 없었다. 있는 것은 허리에 맨 짐 꾸러미와 발밑의 길 한 줄기뿐이었다.',
         '해가 진 지 오래였다. {서서히:길은 어디로든 이어져 있었다.} 어디서 무엇을 만날지는 걸어 봐야 알 일이었다.'
       ],
-      choices: [{ t: '길을 나선다', do: { time: 30 }, go: 'road', enc: { p: 1, types: ['road', 'field'], force: true, step: true } }]
+      choices: [{ t: '길을 나선다', do: { time: 30 }, go: 'road', enc: { p: 1, types: ['road', 'field', 'forest', 'mountain', 'cave', 'water'], force: true, step: true } }]
     },
-    // [수정 2026-11-28] 작가: 샛길이 어디로 가는지 알려 주지 말 것 / 밤이 되면 계속 걸을지 야영할지 고른다.
-    // 낮: 계속 간다 · 샛길. 밤(저녁): 밤길을 계속 간다 · 샛길 · 야영한다. 밤을 새우면(잠 없이 새벽 4시를 넘기면) 기력 -1, 없으면 체력 -1(js/wander.js).
-    // 길에서 만나는 길가 여관(data/encounters.js roadsideInn)에서는 돈을 내고 안전하게 잔다.
+    // 옛 저장의 장면 이름은 유지한다. 야영은 만남이 끝날 때 고른다.
     road: {
-      title: '길 위',
-      text: [
-        { if: { period: '저녁' }, t: '어두운 길이 앞으로 뻗어 있었다. 풀벌레 소리 사이로 {속삭임:무언가 지나가는 소리}가 났다가 멎었다.' },
-        { if: { period: '새벽' }, t: '하늘 끝이 푸르스름해졌다. 이슬에 젖은 길이 앞으로 뻗어 있었다.' },
-        { if: { period: ['낮', '점심'] }, t: '해가 길을 하얗게 달궜다. 먼지가 발목에 감겼다. 길은 언덕을 넘어 계속 이어졌다.' },
-        '길가 덤불 사이로 좁은 샛길 하나가 꺾여 들어갔다. 어디로 이어지는지는 보이지 않았다.'
-      ],
+      title: '밤이 내려앉은 길',
+      checkpoint: true,
+      text: ['바람이 잦아들었다. 길 옆 너른 바위 아래라면 불을 피워도 좋을 듯했다.'],
       choices: [
-        { t: '길을 따라 계속 간다', show: { period: ['새벽', '낮', '점심'] }, do: { time: 60 }, go: 'fork', enc: { p: 0.85, types: ['road', 'field'], force: true, step: true } },
-        { t: '밤길을 계속 간다', show: { period: '저녁' }, do: { time: 60 }, go: 'fork', enc: { p: 0.9, types: ['road', 'field'], force: true, step: true } },
-        { t: '샛길로 들어선다', do: { time: 90 }, go: 'fork', enc: { p: 1, types: ['forest', 'mountain', 'cave', 'water'], force: true, step: true } },
-        { t: '길에서 비켜나 야영한다', show: { period: '저녁' }, go: 'camp' }
+        { t: '길에서 비켜나 야영한다', show: { period: '저녁' }, go: 'camp' },
+        { t: '계속 걷는다', go: 'fork' }
       ]
     },
     fork: {
-      title: '갈림길',
-      text: [
-        { if: { period: '저녁' }, t: '갈림길 이정표가 어둠 속에 기울어 서 있었다. 글자는 지워져 읽을 수 없었다.' },
-        { if: { period: '새벽' }, t: '갈림길에 닿았다. 이정표 위에 앉은 새가 먼저 한쪽 길로 날아갔다.' },
-        { if: { period: ['낮', '점심'] }, t: '갈림길 그늘에서 잠깐 숨을 돌렸다. 두 길 모두 아지랑이 속으로 사라졌다.' },
-        '어느 쪽이든 길이었다.'
-      ],
-      choices: [
-        { t: '넓은 길로 간다', show: { period: ['새벽', '낮', '점심'] }, do: { time: 60 }, go: 'road', enc: { p: 0.85, types: ['road', 'field'], force: true, step: true } },
-        { t: '어두운 넓은 길로 간다', show: { period: '저녁' }, do: { time: 60 }, go: 'road', enc: { p: 0.9, types: ['road', 'field'], force: true, step: true } },
-        { t: '좁은 길로 간다', do: { time: 90 }, go: 'road', enc: { p: 1, types: ['forest', 'mountain', 'cave', 'water'], force: true, step: true } },
-        { t: '길에서 비켜나 야영한다', show: { period: '저녁' }, go: 'camp' }
-      ]
+      title: '길 위',
+      text: ['짐을 고쳐 멨다.'],
+      choices: [{ t: '계속 걷는다', go: 'road' }]
     },
     camp: {
       title: '모닥불',
@@ -73,12 +54,7 @@ RPG.addWander({
       title: '다시 길 위',
       checkpoint: true,
       text: ['한 이야기가 등 뒤로 멀어졌다. 돌아보지 않으려 해도 몇 번은 돌아보게 되었다.', '{서서히:길은 여전히 어디로든 이어져 있었다.} 짐 꾸러미를 고쳐 맸다.'],
-      choices: [
-        { t: '길을 따라 계속 간다', show: { period: ['새벽', '낮', '점심'] }, do: { time: 60 }, go: 'fork', enc: { p: 0.85, types: ['road', 'field'], force: true, step: true } },
-        { t: '밤길을 계속 간다', show: { period: '저녁' }, do: { time: 60 }, go: 'fork', enc: { p: 0.9, types: ['road', 'field'], force: true, step: true } },
-        { t: '샛길로 들어선다', do: { time: 90 }, go: 'fork', enc: { p: 1, types: ['forest', 'mountain', 'cave', 'water'], force: true, step: true } },
-        { t: '길에서 비켜나 야영한다', show: { period: '저녁' }, go: 'camp' }
-      ]
+      choices: [{ t: '모험을 이어 간다', go: 'road' }]
     },
     morning: {
       title: '꺼진 불',

@@ -42,9 +42,12 @@
     if (newFoe) { R.play('codex'); bookNew = true; } // [수정 2026-11-27] 도감에 처음 오를 때
     for (const id in s.met) if (!meta.met[id]) { meta.met[id] = 1; write(META, meta); R.play('codex'); bookNew = true; }
     if (s.mode === 'dead' && !meta.deaths[s.death]) { meta.deaths[s.death] = 1; write(META, meta); bookNew = true; }
+    const unlockedBefore = JSON.parse(JSON.stringify({ ends: meta.ends, cleared: meta.cleared || {} })); // [추가 2026-12-13] 이번 결말 전의 해금 상태(R.adoptUnlocked)
     if (s.mode === 'end' && !meta.ends[s.end]) { meta.ends[s.end] = 1; write(META, meta); bookNew = true; }
     // [수정 2026-11-26] 이야기 팩을 한 번 끝낸 기록(잠긴 팩을 여는 데 쓴다, R.packUnlocked). 판 저장과 따로라 처음부터·새 모험에도 남는다
     if (s.mode === 'end' && s.adv && s.adv.cur && !testing) { meta.cleared = meta.cleared || {}; if (!meta.cleared[s.adv.cur]) { meta.cleared[s.adv.cur] = 1; write(META, meta); } }
+    // [추가 2026-12-13] 이 결말로 처음 열린 팩을 이번 모험에 더한다(작가 요청 T-11). 결말 화면에서 하므로 follows(곧장 이어짐)도 더한 팩을 본다
+    if (s.mode === 'end' && s.adv && s.adv.cur && !testing && R.adoptUnlocked(s, unlockedBefore, meta).length) keep();
     render();
   }
 
@@ -175,7 +178,10 @@
       else { fresh.push(...n.children); const nt = n.querySelector(':scope > .notes'); if (nt) nt._at = e.at; }
     });
     const tail = s.mode === 'dead' ? [`죽음 — ${R.DEATHS[s.death].name}`, R.DEATHS[s.death].hint, 'hurt'] : s.mode === 'end' ? [`${(s.adv && R.STORYPACKS[s.adv.cur] || { name: '1장' }).name} 끝 — ${R.ENDS[s.end].name}`, R.ENDS[s.end].desc, ''] : null; // [수정 2026-11-26] 결말 머리에 이야기 팩 이름
-    if (tail) { const sec = el('section', '', `<h2 class="${tail[2]}">${esc(tail[0])}</h2><p>${esc(tail[1])}</p>`); main.append(sec); if (s.mode === 'dead') sec.firstChild._sfx = 'gameover'; fresh.push(...sec.children); }
+    if (tail) { const sec = el('section', '', `<h2 class="${tail[2]}">${esc(tail[0])}</h2><p>${esc(tail[1])}</p>`); main.append(sec); if (s.mode === 'dead') sec.firstChild._sfx = 'gameover'; fresh.push(...sec.children);
+      // [추가 2026-12-13] 이 결말로 처음 열려 이번 모험에 더해진 이야기(R.adoptUnlocked)
+      const opened = s.mode === 'end' && s.adv && (s.adv.opened || []).filter(id => R.STORYPACKS[id] && id in s.adv.packs && s.adv.packs[id] === 'wait');
+      if (opened && opened.length) { const p = el('p', 'sys', esc(`새 이야기가 열렸다 — ${opened.map(id => `「${R.STORYPACKS[id].name}」`).join(', ')}이(가) 이번 모험에 더해졌다`)); sec.append(p); fresh.push(p); } }
     seen = s.seq;
     if (!s.battle) {
       if (!fresh.length && main.lastElementChild) main.lastElementChild.classList.remove('old'); // 이어하기
@@ -188,7 +194,7 @@
     fillChoices = s.mode === 'dead' ? (bar) => bar.append(
       button('직전 갈림길에서 다시', R.SCENES[s.checkpoint.scene].title, () => { s = R.retry(s); seen = 0; commit(); }))
       // [수정 2026-11-26] 죽음·결말 화면의 [처음으로] 뺌(작가: 첫 화면은 새 모험 말고는 의미가 없다. 도감은 위 상태 줄에서 연다). 결말에 이어 갈 팩이 없으면 [새 모험]
-      : s.mode === 'end' ? (bar) => { if (s.adv && s.adv.cur) bar.append(button('다시 길로', '이 이야기를 마치고 모험을 이어 간다', () => { R.leavePack(s); commit(); })); else bar.append(button('새 모험', '새 특성·무기로, 이야기 팩을 다시 골라 떠난다', packChooser)); } : sceneChoices;
+      : s.mode === 'end' ? (bar) => { if (s.adv && (s.adv.cur || Object.values(s.adv.packs || {}).includes('wait'))) bar.append(button('다시 길로', '이 이야기를 마치고 모험을 이어 간다', () => { if (s.adv.cur) R.leavePack(s); else { s.mode = 'scene'; s.end = null; R.enter(s, 'wander:' + R.WANDER.after); } commit(); })); else bar.append(button('새 모험', '새 특성·무기로, 이야기 팩을 다시 골라 떠난다', packChooser)); } : sceneChoices; // [수정 2026-12-13] 팩 밖에서 끝난 결말이라도 기다리는 팩(새로 더해진 팩 포함)이 있으면 [다시 길로]
     // [수정 2026-11-26] 모험: 죽음 화면에 판 요약과 '새 모험'. 길 위의 요약 줄·[처음으로]는 뺐다(작가 요청 — 새로 하려면 설정의 [모험을 처음부터])
     if (s.adv && s.mode === 'dead') {
       const base = fillChoices, line = R.runSummary(s);
@@ -516,12 +522,22 @@
   const q = new URLSearchParams(location.search), at = q.get('play');
   if (at && R.SCENES[at]) {
     testing = true;
-    const tr = {}; (q.get('traits') || '').split(',').forEach(x => { const [id, n] = x.split(':'); if (R.TRAITS[id]) tr[id] = R.clamp(Number(n) || 1, 1, R.TRAIT_MAX); });
-    const pid = R.packOf(at); // [수정 2026-11-26] 2장 이후의 장면은 그 팩에 들어간 채로 시험한다
-    s = R.newGame(Object.assign(pid ? { adv: R.packAdv(pid) } : {}, Object.keys(tr).length ? { traits: tr } : {}, R.ITEMS[q.get('weapon')] ? { weapon: q.get('weapon') } : {}));
-    s.log = [];
-    if (R.encOf(at)) { s.detour = R.START_SCENE; s.met[R.encOf(at)] = 1; }
-    R.enter(s, at);
+    const key = 'ed.scene.' + q.get('session');
+    const prepared = q.has('session') && read(key);
+    if (prepared && R.SCENES[prepared.scene]) {
+      s = prepared;
+      try { localStorage.removeItem(key); } catch {}
+    } else if (q.has('session')) {
+      $('main').textContent = '장면 시험 기록이 없습니다. 편집기에서 다시 시작하세요.';
+      return;
+    } else {
+      const tr = {}; (q.get('traits') || '').split(',').forEach(x => { const [id, n] = x.split(':'); if (R.TRAITS[id]) tr[id] = R.clamp(Number(n) || 1, 1, R.TRAIT_MAX); });
+      const pid = R.packOf(at); // [수정 2026-11-26] 2장 이후의 장면은 그 팩에 들어간 채로 시험한다
+      s = R.newGame(Object.assign(pid ? { adv: R.packAdv(pid) } : {}, Object.keys(tr).length ? { traits: tr } : {}, R.ITEMS[q.get('weapon')] ? { weapon: q.get('weapon') } : {}));
+      s.log = [];
+      if (R.encOf(at)) { s.detour = R.START_SCENE; s.met[R.encOf(at)] = 1; }
+      R.enter(s, at);
+    }
     if (!s.checkpoint) s.checkpoint = R.copy(s);
     commit();
   } else if (q.get('battletest')) { testing = true; startTest(); } // [수정 2026-11-26] 편집기 '전투 시험'

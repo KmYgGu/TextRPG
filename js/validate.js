@@ -53,6 +53,7 @@
         if (!c.t) E('글이 빈 선택지');
         cond(c.show); cond(c.need); eff(c.do);
         if (c.hpDeath) has(R.DEATHS, c.hpDeath, '죽음');
+        if (c.chance && (!Number.isFinite(c.chance.p) || c.chance.p < 0 || c.chance.p > 1)) E('선택지 확률이 0~100% 밖');
         if (c.chance && c.chance.trait) has(R.TRAITS, c.chance.trait, '특성');
         if (c.enc) { types(c.enc.types); if (!(c.enc.p >= 0 && c.enc.p <= 1)) E('인카운트 확률이 0~100% 밖'); if (!Object.values(R.ENCOUNTERS).some(x => R.encMatches(x, c.enc.types))) E('조건에 맞는 인카운트가 없음'); }
         if (c.battle) { has(R.ENEMIES, c.battle.enemy, '적'); ['win', 'fled', 'talked', 'gone'].forEach(k => to.push(c.battle[k])); }
@@ -64,6 +65,29 @@
     }
     at = null;
     has(R.SCENES, R.START_SCENE, '시작 장면');
+    for (const [id, p] of Object.entries(R.STORYPACKS || {})) {
+      const chapter = R.CHAPTERS[p.chapter];
+      if (!Number.isInteger(p.chapter) || !chapter) E('팩 ' + id + '의 장 번호가 잘못됨');
+      else has(chapter.scenes, p.entry, '시작 장면(팩 ' + id + ')');
+      if (p.returnTo) has(R.WANDER.scenes, p.returnTo, '돌아갈 길(팩 ' + id + ')');
+      for (const k of ['unlock', 'after']) if (p[k]) {
+        has(R.STORYPACKS, p[k], '선행 팩(' + id + ')');
+        const chain = new Set([id]);
+        for (let n = p[k]; n && Object.hasOwn(R.STORYPACKS, n); n = R.STORYPACKS[n][k]) {
+          if (chain.has(n)) { E('팩 ' + id + '의 순환 조건 ' + k); break; }
+          chain.add(n);
+        }
+      }
+      for (const [prev, ends] of Object.entries(p.follows || {})) {
+        has(R.STORYPACKS, prev, '연결 팩(' + id + ')');
+        const source = R.CHAPTERS[R.STORYPACKS[prev]?.chapter];
+        if (!Array.isArray(ends)) E('팩 ' + id + '의 연결 결말은 배열이어야 함');
+        else if (source) ends.forEach(e => has(source.ends || {}, e, '연결 결말(' + prev + ')'));
+      }
+      for (const k of ['encounters', 'exclude']) for (const e of p[k] || []) has(R.ENCOUNTERS, e, '인카운트(팩 ' + id + ')');
+      for (const v of Object.values(p.chance || {})) if (!Number.isFinite(v) || v < 0 || v > 1) E('팩 ' + id + '의 확률 범위 오류');
+    }
+    for (const [i, c] of (R.CHAPTERS || []).entries()) has(c.scenes, c.start, (i + 1) + '장 시작 장면');
     const seen = new Set(), stack = [R.START_SCENE, ...(R.WANDER ? ['wander:' + R.WANDER.start, 'wander:' + R.WANDER.after] : []), /* [수정 2026-11-26] 모험의 길(시작·팩을 마친 뒤)도 뿌리 */ ...Object.keys(R.ENCOUNTERS).map(id => R.encKey(id, R.ENCOUNTERS[id].start)), ...Object.values(R.STORYPACKS || {}).map(P => P.entry) /* [수정 2026-11-26] 이야기 팩의 첫 장면도 뿌리 */];
     while (stack.length) { const id = stack.pop(); if (seen.has(id) || !links[id]) continue; seen.add(id); stack.push(...links[id]); }
     for (const id in R.SCENES) if (!seen.has(id)) { at = id; E('어디에서도 올 수 없는 장면'); }

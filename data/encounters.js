@@ -16,7 +16,7 @@ RPG.addEncounters({
           text: [{ art: 'enc_hangedCoat' }, '가시 돋친 외투가 나뭇가지에 걸려 있었다. 솜씨 좋은 바느질, 흠 하나 없는 안감. 누가 두고 갔을까.', '그런데 이상했다. 까마귀들이 이 나무에만 {떨림:앉지 않았다}. 바람도 없는데 소매가 나를 향해 흔들린다. 안아 달라는 아이처럼.'],
           choices: [
             { t: '외투를 걷어 챙긴다', go: 'take' },
-            { t: '나무 밑을 파 본다', do: { time: 30 }, go: 'dig' },
+            { t: '나무 밑을 파 본다', twist: { quiet: '뿌리가 돌을 단단히 감싸고 있었다. 손톱 밑에 낀 흙만 털어 냈다.' }, do: { time: 30 }, go: 'dig' },
             { t: '소매 끝을 자세히 살핀다', need: { trait: { sense: 1 } }, go: 'look' },
             { t: '눈을 마주치지 않고 지나간다', go: '@back' }
           ]
@@ -50,19 +50,27 @@ RPG.addEncounters({
     },
     // [추가 2026-11-25] 떠돌이 대장장이. 마을 대장간보다 솜씨가 좋다(repair 5). 말로 설명하지 않는다.
     tinker: {
+      followUp: 'cartPaid',
       name: '떠돌이 대장장이',
       types: ['road', 'field', 'mountain', 'person'],
       weight: 2,
       start: 'anvil',
       scenes: {
+        cartPaid: {
+          title: '거스름돈',
+          text: ['"어쩐지. 바퀴를 갈면서 한 닢 더 놓고 가더군. 자길 밀어 준 사람한테 주라나." 난쟁이가 모루 위로 동전을 튕겼다.'],
+          choices: [{ t: '다시 걸음을 옮긴다', go: '@back' }]
+        },
         anvil: {
           title: '길 위의 모루',
           text: [
             { art: 'enc_tinker' },
             '등에 모루를 진 아이가 걸어왔다. 아이가 아니었다. 수염이 배꼽까지 내려와 있다. "{쿵:쿵.}" 모루를 내려놓자 길이 움푹 꺼졌다.',
-            '"보여 봐." 난쟁이는 인사도 없이 내 짐을 가리켰다. 혀를 차는 소리가 노래처럼 길었다. "쯧쯧쯧. 누가 이걸 {천천히:고쳤다고} 했지?"'
+            '"보여 봐." 난쟁이는 인사도 없이 내 짐을 가리켰다. 혀를 차는 소리가 노래처럼 길었다. "쯧쯧쯧. 누가 이걸 {천천히:고쳤다고} 했지?"',
+            { if: { flag: 'pushedCart', not: 'cartPaid' }, t: '모루 옆에 진흙이 말라붙은 수레바퀴가 놓여 있었다. "잠깐. 자네가 그 수레 밀어 준 사람인가?"' }
           ],
           choices: [
+            { t: '진창에 빠진 잡상인 이야기를 한다', show: { flag: 'pushedCart', not: 'cartPaid' }, do: { flag: 'cartPaid', money: 1 }, go: 'cartPaid' },
             { t: '모루 앞에 앉는다', shop: 'tinkerShop' },
             { t: '왜 떠도느냐고 묻는다', do: { time: 30 }, go: 'why' },
             { t: '가던 길을 간다', go: '@back' }
@@ -695,7 +703,7 @@ RPG.addEncounters({
           title: '뿔 달린 병사',
           text: [{ art: 'enc_soldier' }, '나무 밑동에 병사가 기대앉아 있었다. 낯선 문장이 새겨진 갑옷, 이마에는 부러진 뿔. 전쟁이 끝난 줄도 모르는 듯 검을 쥐려 했지만 손가락이 말을 듣지 않았다.', '"인간인가." 병사가 {붉게:쿨럭} 웃었다. "마침 잘됐군. 물 있나."'],
           choices: [
-            { t: '지혈초를 붙여 준다', do: { item: { herb: -1 }, time: 30 }, go: 'saved' },
+            { t: '지혈초를 붙여 준다', twist: { quiet: '옷자락을 들추자 피는 이미 멎어 있었다. 병사가 내 손을 밀었다. "아껴 둬." 지혈초를 도로 갈무리했다.' }, do: { item: { herb: -1 }, time: 30 }, go: 'saved' },
             { t: '옆에 앉아 이야기를 들어 준다', do: { time: 60 }, go: 'listen' },
             { t: '곁에 남은 병사처럼 명령을 내린다. "쉬어."', need: { trait: { lead: 1 } }, go: 'order' },
             { t: '검을 빼앗는다', go: 'rob' },
@@ -841,8 +849,8 @@ RPG.addEncounters({
             { t: '방울 소리에 홀리지 않고 매듭을 살핀다', need: { trait: { focus: 1 } }, go: 'offer' },
             { t: '고리 안으로 들어간다', do: { time: 180 }, go: 'dance' },
             { t: '고리 밖에 과자를 놓아둔다', need: { item: { candy: 1 } }, do: { item: { candy: -1 } }, go: 'offer' },
-            { t: '거추장스러운 버섯을 걷어찬다', go: 'kick' },
-            { t: '버섯을 밟지 않게 돌아간다', go: 'kind' }
+            { t: '거추장스러운 버섯을 걷어찬다', twist: { quiet: '발끝이 닿기도 전에 버섯들이 일제히 땅속으로 쏙 들어갔다. 한참을 기다려도 다시 나오지 않았다.', lucky: '버섯이 반 바퀴를 돌며 바로 섰다. 작은 목소리가 외쳤다. "한 번 더!" 신발 끈에 수정초 한 줄기가 매달렸다.', reward: { item: { crystal: 1 } } }, go: 'kick' },
+            { t: '버섯을 밟지 않게 돌아간다', twist: { quiet: '고리를 다 돌고 나서야 방울 소리가 내 허리춤에서 나는 걸 알았다. 풀씨가 버클에 끼어 있었다.' }, go: 'kind' }
           ]
         },
         dance: {
@@ -886,7 +894,7 @@ RPG.addEncounters({
         stick: {
           title: '허수아비',
           text: [{ art: 'enc_scarecrow' }, '빈 들판에 허수아비가 서 있다. 지나치려는데 뒤에서 목소리가 들렸다. "저기요. 등 좀 긁어 주시면 안 될까요. {천천히:이십 년째예요.}"'],
-          choices: [{ t: '등을 긁어 준다', go: 'scratch' }, { t: '왜 말을 하느냐고 묻는다', go: 'why' }, { t: '잘못 들은 셈 친다', go: '@back' }]
+          choices: [{ t: '등을 긁어 준다', twist: { quiet: '"거기서 조금만 왼쪽. 아니, 다시 오른쪽." 짚을 한 움큼씩 다 뒤진 뒤에야 녀석이 말했다. "옆 밭 친구가 가려운 모양이에요."' }, go: 'scratch' }, { t: '왜 말을 하느냐고 묻는다', go: 'why' }, { t: '잘못 들은 셈 친다', go: '@back' }]
         },
         scratch: {
           title: '허수아비',
@@ -1047,8 +1055,8 @@ RPG.addEncounters({
               do: { time: 30 },
               chance: { p: 0.5, trait: 'craft', win: 'stand', lose: 'slide' }
             },
-            { t: '동전을 바치고 나쁜 일을 털어놓는다', do: { money: -1 }, go: 'pray' },
-            { t: '돌 틈의 동전을 꺼내 간다', go: 'rob' },
+            { t: '동전을 바치고 나쁜 일을 털어놓는다', twist: { quiet: '첫마디를 꺼내자 동전이 돌 틈에서 굴러 나왔다. 다시 밀어 넣어도 마찬가지였다. 결국 도로 주머니에 넣었다.' }, do: { money: -1 }, go: 'pray' },
+            { t: '돌 틈의 동전을 꺼내 간다', twist: { quiet: '두 손가락 사이로 동전이 미끄러졌다. 돌 밑에서 한참을 구르더니 조용해졌다.', lucky: '빼낸 동전 밑에 글씨가 있었다. "한 닢은 길손 몫." 나머지는 두고 한 닢만 챙겼다.', reward: { money: 1 } }, go: 'rob' },
             { t: '고개만 숙이고 지나간다', go: '@back' }
           ]
         },
@@ -1916,7 +1924,7 @@ RPG.addEncounters({
           ],
           choices: [
             { t: '사내가 펼쳐 놓은 물건을 본다', shop: 'looterShop' },
-            { t: '삽을 하나 더 빌려 함께 묻어 준다', do: { time: 60 }, go: 'bury' },
+            { t: '삽을 하나 더 빌려 함께 묻어 준다', twist: { quiet: '삽자루를 건네받자마자 금이 갔다. 사내는 부러진 자루를 들여다보다가 제 삽으로 다시 땅을 파기 시작했다.' }, do: { time: 60 }, go: 'bury' },
             {
               t: '"죽은 사람 것은 두고 가." 하고 말린다',
               chance: { p: 0.5, trait: 'eloquence', win: 'stop', lose: 'angry' }
@@ -2028,19 +2036,28 @@ RPG.addEncounters({
     // [추가 2026-11-25] 여정(prologue) 인카운트 1/2([수정 2026-11-25] 이제 평소 길에서도 나온다). 마을 반대쪽으로 떠나는 피란민의 모닥불. 앞으로 갈 마을의 그림자를 미리 비춘다(여관 주인을 조심하라는 암시).
     // 분기: 불 곁에 앉는다(체력 +1) / 길을 묻는다(여관 암시) / 몰래 짐을 뒤진다(소매치기 필요, 반전) / 지나친다. 주인공의 과거는 정하지 않는다.
     refugeeFire: {
+      followUp: 'fordShared',
       name: '모닥불의 피란민',
       // [수정 2026-11-25] refugeeFire: types 에 road·field 추가 — 여정 전용이 아니라 평소 길에서도 만나게(작가 요청)
       types: ['prologue', 'road', 'field', 'person'],
       weight: 3,
       start: 'fire',
       scenes: {
+        fordShared: {
+          title: '돌 세 개',
+          text: ['아이가 내 그림 위에 돌 세 개를 놓았다. "이렇게요?" 고개를 끄덕이자 여자가 내 몫의 국을 가득 떠 주었다.'],
+          choices: [{ t: '다시 걸음을 옮긴다', go: '@back' }]
+        },
         fire: {
           title: '길가의 모닥불',
-          text: [{ art: 'enc_refugeeFire' }, '길에서 조금 비켜난 곳에 모닥불이 있었다. 여자 하나와 노인 하나, 담요를 뒤집어쓴 아이 둘. 수레에는 솥과 이불뿐이었다. 다들 내가 걸어온 쪽으로 가는 길이었다.', '여자가 나를 보더니 냄비를 조금 끌어당겼다. 그러다 다시, {천천히:조금 밀어 주었다}.'],
+          text: [{ art: 'enc_refugeeFire' }, '길에서 조금 비켜난 곳에 모닥불이 있었다. 여자 하나와 노인 하나, 담요를 뒤집어쓴 아이 둘. 수레에는 솥과 이불뿐이었다. 다들 내가 걸어온 쪽으로 가는 길이었다.', '여자가 나를 보더니 냄비를 조금 끌어당겼다. 그러다 다시, {천천히:조금 밀어 주었다}.',
+            { if: { flag: 'fordPass', not: 'fordShared' }, t: '아이 하나가 나뭇가지로 흙바닥에 다리를 그렸다. 노인이 한숨을 쉬며 가운데를 지웠다.' }
+          ],
           choices: [
-            { t: '불 곁에 앉는다', do: { time: 60 }, go: 'sit' },
+            { t: '나뭇가지를 빌려 여울의 위치를 그려 준다', show: { flag: 'fordPass', not: 'fordShared' }, do: { flag: 'fordShared', hp: 1 }, go: 'fordShared' },
+            { t: '불 곁에 앉는다', twist: { quiet: '냄비 바닥에서 국자가 달그락거렸다. 여자가 미안한 얼굴로 웃었다. 나도 웃고는 자리를 비켜 주었다.' }, do: { time: 60 }, go: 'sit' },
             { t: '이 길 끝에 무엇이 있느냐고 묻는다', go: 'ask' },
-            { t: '다들 조는 틈에 수레를 뒤진다', need: { trait: { steal: 1 } }, go: 'cart' },
+            { t: '다들 조는 틈에 수레를 뒤진다', twist: { quiet: '아이가 뒤척였다. 손을 빼고 기다렸다. 이번에는 노인이 눈을 떴다.', lucky: '솥 밑에서 가느다란 연기가 났다. 이불에 옮겨붙기 전에 불씨를 비벼 껐다. 놀라 일어난 여자가 내 손에 빵을 쥐여 주었다.', reward: { item: { bread: 1 } } }, need: { trait: { steal: 1 } }, go: 'cart' },
             { t: '목례만 하고 지나친다', go: '@back' }
           ]
         },
@@ -2077,20 +2094,28 @@ RPG.addEncounters({
     // [추가 2026-11-25] 여정(prologue) 인카운트 2/2([수정 2026-11-25] 이제 평소 길에서도 나온다). 끊어진 다리와 밤의 개울. 지쳐 가는 몸, 도랑으로 이어지는 '젖은 발'의 복선.
     // 분기: 뛰어 건넌다(민첩 확률, 실패하면 체력 -1) / 남은 밧줄을 타고 건넌다(근력 필요) / 여울을 찾는다(직감 필요) / 하류로 돌아간다(기력 -1)
     brokenBridge: {
+      followUp: 'fordPass',
       name: '끊어진 다리',
       // [수정 2026-11-25] brokenBridge: types 에 road 추가 — 여정 전용이 아니라 평소 길에서도 만나게(작가 요청)
       types: ['prologue', 'road', 'water', 'wonder'],
       weight: 3,
       start: 'bridge',
       scenes: {
+        fordPass: {
+          title: '약속한 여울',
+          text: ['얕은 물을 건너 맞은편 기슭에도 돌 세 개를 놓았다. 이쪽에서 오는 사람도 알아볼 수 있도록.'],
+          choices: [{ t: '다시 걸음을 옮긴다', go: '@back' }]
+        },
         bridge: {
           title: '끊어진 다리',
           text: [
             { art: 'enc_brokenBridge' },
             '물소리가 커졌다. 다리는 가운데가 없었다. 양쪽 끝만 남아 서로를 향해 손을 뻗고 있었다. 불에 탄 자국이 난간까지 올라가 있었다.',
-            '건너편 기둥에 밧줄 한 가닥이 매여 물속으로 늘어져 있었다. 누군가 건너다 놓은 것인지, 건너다 놓친 것인지는 알 수 없었다.'
+            '건너편 기둥에 밧줄 한 가닥이 매여 물속으로 늘어져 있었다. 누군가 건너다 놓은 것인지, 건너다 놓친 것인지는 알 수 없었다.',
+            { if: { flag: 'heardFord', not: 'fordPass' }, t: '하류 쪽에 돌 세 개가 나란히 놓여 있었다. 불을 빌리러 왔던 나그네가 그려 준 그대로였다.' }
           ],
           choices: [
+            { t: '돌 세 개를 지나 여울로 내려간다', show: { flag: 'heardFord', not: 'fordPass' }, do: { flag: 'fordPass', time: 15 }, go: 'fordPass' },
             {
               t: '도움닫기를 해서 뛰어 건넌다',
               chance: { p: 0.6, trait: 'agility', win: 'jump', lose: 'fall' }
@@ -2146,7 +2171,7 @@ RPG.addEncounters({
             '동전 그릇 앞의 이끼만 {떨림:짓뭉개져} 있었다. 손톱으로 긁은 자국이 길게 났다. 물 그릇 곁에는 바가지 하나가 엎어져 있었는데, 바가지 밑은 바싹 말라 있었다. {속삭임:아무도 저걸 쓴 적이 없다.}'
           ],
           choices: [
-            { t: '동전을 한 줌 쥔다', go: 'grab' },
+            { t: '동전을 한 줌 쥔다', twist: { quiet: '돌손이 내려오기 직전 손을 뺐다. 주먹을 펴니 손금에 푸른 녹만 묻어 있었다.', lucky: '손가락 틈으로 동전이 모두 빠져나갔다. 마지막 한 닢만은 석상이 내 손바닥에 꾹 눌러 주었다.', reward: { money: 1 } }, go: 'grab' },
             { t: '석상 받침의 이끼를 걷고 글을 읽는다', do: { time: 15 }, go: 'read' },
             { t: '석상에 고개를 숙이고 지나간다', go: '@back' }
           ]
@@ -2331,7 +2356,7 @@ RPG.addEncounters({
             { t: '"가장 값진 건 어느 것이오?"', go: 'askBest' },
             { t: '"어느 것이 나를 해치지 않소?"', go: 'askSafe' },
             { t: '말없이 따뜻한 꾸러미를 산다', do: { money: -2 }, go: 'warm' },
-            { t: '여우가 셈하는 틈에 꾸러미 하나를 소매에 넣는다', go: 'steal' },
+            { t: '여우가 셈하는 틈에 꾸러미 하나를 소매에 넣는다', twist: { quiet: '소매 끝으로 들어온 꾸러미가 반대편 소매로 빠져나가 제자리에 놓였다. 여우는 여전히 셈을 하고 있었다.', lucky: '"그건 덤이오." 여우가 웃었다. 소매 안의 천을 풀어 보니 지혈초 한 줌이 들어 있었다.', reward: { item: { herb: 1 } } }, go: 'steal' },
             { t: '안개 속으로 지나간다', go: '@back' }
           ]
         },
@@ -2404,7 +2429,7 @@ RPG.addEncounters({
             '구름이 달을 가릴 때마다 코 고는 소리가 깊어졌다. 달빛이 바위 같은 등에 닿으면 {떨림:소리가 멎었다}. 은잔 몇 개에서 가는 실이 뻗어 나가 거인의 손가락에 감겨 있었다.'
           ],
           choices: [
-            { t: '달빛 아래 곧장 다가간다', go: 'woke' },
+            { t: '달빛 아래 곧장 다가간다', twist: { quiet: '거인이 돌아누웠다. 커다란 발바닥에 길이 막혔다. 숨소리가 다시 고르게 될 때까지 뒷걸음질쳤다.', lucky: '달빛에 가느다란 실이 반짝였다. 그 끝을 따라가니 풀숲에 떨어진 동전 한 닢이 보였다. 거인은 코만 골았다.', reward: { money: 1 } }, go: 'woke' },
             { t: '구름이 달을 가릴 때를 기다렸다가 다가간다', do: { time: 30 }, go: 'near' },
             { t: '물러난다', go: '@back' }
           ]
@@ -2413,10 +2438,10 @@ RPG.addEncounters({
           title: '무더기 곁',
           text: ['그림자를 타고 무더기 곁에 닿았다. 가까이서 보니 반짝이는 것은 대개 {흐려짐:실에 매인 미끼}였다. 왕관에도, 은잔에도 실이 감겨 있었다. 실이 매이지 않은 것은 두 가지뿐이었다. 날이 무딘 칼 한 자루와, 먼지 앉은 회색 망토.'],
           choices: [
-            { t: '왕관을 든다', go: 'woke' },
+            { t: '왕관을 든다', twist: { quiet: '금칠한 나무껍질이 손안에서 부스러졌다. 은잔이 흔들리다 멎었다. 거인은 깨지 않았다.', lucky: '왕관 안에 끼어 있던 동전 하나가 손바닥에 떨어졌다. 왕관은 살며시 내려놓았다.', reward: { money: 1 } }, go: 'woke' },
             { t: '무딘 칼을 든다', go: 'blade' },
             { t: '회색 망토를 든다', go: 'cloak' },
-            { t: '칼과 망토를 둘 다 안아 든다', go: 'woke' },
+            { t: '칼과 망토를 둘 다 안아 든다', twist: { quiet: '망토 자락에 칼이 걸렸다. 서로 당기던 두 가닥 실이 팽팽해졌다. 그대로 내려놓고 조용히 물러섰다.', lucky: '망토에서 떨어진 빵을 받아 냈다. 거인이 잠결에 칼과 망토를 끌어안았다. 빵은 내 손에 남았다.', reward: { item: { bread: 1 } } }, go: 'woke' },
             { t: '아무것도 들지 않고 물러난다', go: '@back' }
           ]
         },
@@ -2538,23 +2563,32 @@ RPG.addEncounters({
     // 첫 장면의 선택지는 전투 하나뿐이다. 도망·회유는 전투 창 안에서만. 동행의 샛길 선택지(js/companion.js)도 붙지 않는다.
     // 도망치면 그냥 돌아가지 않는다: 무언가를 흘리거나 시간을 잃는다.
     nightWolves: {
+      followUp: 'wolfPass',
       name: '어둠 속의 눈',
       types: ['road', 'field', 'forest', 'mountain', 'beast'],
-      ambush: true,
+      allyChoice: false,
       repeat: true,
       weight: 2,
       if: { period: ['저녁', '새벽'] },
       start: 'eyes',
       scenes: {
+        wolfPass: {
+          title: '앞발의 흉터',
+          text: ['코끝이 손바닥에 닿았다. 늑대가 돌아서자 양옆의 눈들이 하나씩 숲으로 물러났다. 맨 마지막 눈 두 개는 내가 고개를 넘을 때까지 거기 있었다.'],
+          choices: [{ t: '다시 걸음을 옮긴다', go: '@back' }]
+        },
         eyes: {
           title: '어둠 속의 눈',
           text: [
             { art: 'enc_nightWolves' },
             '풀벌레 소리가 한꺼번에 멎었다. 멎은 자리에 내 발소리만 남았다. {천천히:바스락, 바스락.} 그런데 발을 멈춰도 바스락 소리는 한 번 더 났다.',
             '길 양옆에서 눈이 켜졌다. 둘, 넷, 여섯. 돌아보니 뒤에도 있었다. 앞으로 나오는 것은 한 마리뿐이었다. {떨림:나머지는 기다렸다.} 먼저 나간 놈이 어떻게 되는지를.',
-            { if: { with: '*' }, t: '{동행:이} 말없이 내 등에 등을 맞댔다. 둘이서 원의 안쪽을 보고 섰다.' }
+            { if: { with: '*' }, t: '{동행:이} 말없이 내 등에 등을 맞댔다. 둘이서 원의 안쪽을 보고 섰다.' },
+            { if: { flag: 'wolfFriend', not: 'wolfPass' }, t: '앞에 선 놈이 왼발을 살짝 들었다. 덫의 이빨 자국이 털 사이로 희끗했다.' }
           ],
-          choices: [{ t: '등을 보이지 않고 마주 선다', battle: { enemy: 'hillwolf', win: 'won', fled: 'fled', talked: 'fed', gone: 'won' } }]
+          choices: [
+            { t: '덫을 벌려 주던 때처럼 손바닥을 펴 보인다', show: { flag: 'wolfFriend', not: 'wolfPass' }, do: { flag: 'wolfPass' }, go: 'wolfPass' },
+            { t: '등을 보이지 않고 마주 선다', battle: { enemy: 'hillwolf', win: 'won', fled: 'fled', talked: 'fed', gone: 'won' } }]
         },
         won: {
           title: '꺼지는 눈',
@@ -2652,22 +2686,31 @@ RPG.addEncounters({
       }
     },
     starvedPack: {
+      followUp: 'dogPass',
       name: '굶은 들개들',
       types: ['road', 'field', 'beast'],
-      ambush: true,
+      allyChoice: false,
       repeat: true,
       weight: 2,
       start: 'pack',
       scenes: {
+        dogPass: {
+          title: '등을 맞댄 채',
+          text: ['내가 한 걸음 물러서면 개도 한 걸음 물러섰다. 마지막 들개가 풀 속으로 사라지자 등이 서늘해졌다. 돌아보니 군견은 벌써 저만치서 제 주인에게 돌아가고 있었다.'],
+          choices: [{ t: '다시 걸음을 옮긴다', go: '@back' }]
+        },
         pack: {
           title: '굶은 들개들',
           text: [
             { art: 'enc_starvedPack' },
             '마른 들판 한가운데였다. 숨을 데가 없다는 걸 깨달은 건 개들이 먼저였다. 낮은 풀 사이로 등뼈들이 오르내렸다. 짖는 놈은 없었다.',
             '맨 앞의 한 마리가 혀를 늘어뜨린 채 다가왔다. 갈비뼈 사이로 숨이 드나드는 게 보였다. {떨림:굶은 짐승은 겁을 먹지 않는다.}',
-            { if: { with: '*' }, t: '{동행:와} 나는 서로 등을 맞대고 섰다. 들판 한가운데, 숨을 데는 없었다.' }
+            { if: { with: '*' }, t: '{동행:와} 나는 서로 등을 맞대고 섰다. 들판 한가운데, 숨을 데는 없었다.' },
+            { if: { flag: 'dogMourned', not: 'dogPass' }, t: '등 뒤에서 쇠붙이가 잘게 부딪쳤다. 끊어진 목줄을 단 군견이 내 발치에 와 있었다.' }
           ],
-          choices: [{ t: '무릎을 낮추고 먼저 온 놈을 노려본다', battle: { enemy: 'dog', win: 'won', fled: 'bitten', talked: 'fed', gone: 'won' } }]
+          choices: [
+            { t: '군견에게 등을 맡기고 천천히 물러난다', show: { flag: 'dogMourned', not: 'dogPass' }, do: { flag: 'dogPass' }, go: 'dogPass' },
+            { t: '무릎을 낮추고 먼저 온 놈을 노려본다', battle: { enemy: 'dog', win: 'won', fled: 'bitten', talked: 'fed', gone: 'won' } }]
         },
         won: {
           title: '흩어진 무리',
@@ -2950,14 +2993,14 @@ RPG.addEncounters({
           title: '불을 빌리러 온 사람',
           text: [{ art: 'enc_campTraveler' }, '"불 좀 같이 씁시다." 어둠 속에서 손을 펴 보이며 나그네 하나가 다가왔다. 빈손이었다. 지팡이도, 짐도 없었다. 그게 오히려 이상했다.'],
           choices: [
-            { t: '먹을 것을 나누어 준다', do: { food: -1, xp: 2 }, go: 'stories' },
+            { t: '먹을 것을 나누어 준다', do: { food: -1, xp: 2, flag: 'heardFord' }, go: 'stories' },
             { t: '불가에 앉게 하고 눈을 붙인다', chance: { p: 0.5, trait: 'sense', win: 'watched', lose: 'stolen' } },
             { t: '"다른 데로 가쇼." 하고 돌려보낸다', go: 'sent' }
           ]
         },
         stories: {
           title: '나그네의 이야기',
-          text: ['나그네는 먹을 것을 받아 들고 오래 씹었다. 그러고는 밤새 길 이야기를 했다. 어느 다리가 무너졌는지, 어느 마을이 문을 닫았는지. 동이 트자 그는 고맙다는 말 대신 길 하나를 손가락으로 가리키고 떠났다.'],
+          text: ['나그네는 먹을 것을 받아 들고 오래 씹었다. 그러고는 밤새 길 이야기를 했다. 어느 다리가 무너졌는지, 어느 마을이 문을 닫았는지. 동이 트자 그가 흙바닥에 돌 세 개를 나란히 놓았다. "불탄 다리가 나오거든 하류에서 이 표식을 찾아요. 거기가 여울이오."'],
           choices: [{ t: '재를 덮는다', go: '@back' }]
         },
         watched: {
@@ -3017,7 +3060,7 @@ RPG.addEncounters({
           title: '한밤의 비',
           text: [{ art: 'enc_campRain' }, '이마에 차가운 것이 떨어졌다. 하나, 둘, 그리고 한꺼번에. 모닥불이 치익 소리를 내며 연기만 남겼다.'],
           choices: [
-            { t: '나무 밑으로 짐을 끌고 간다', go: 'tree' },
+            { t: '나무 밑으로 짐을 끌고 간다', twist: { quiet: '짐을 다 옮기자 거짓말처럼 비가 그쳤다. 젖은 것도 마른 것도 없었다.', lucky: '뿌리 사이가 몸 하나 누일 만큼 움푹했다. 빗소리가 멀어졌다. 눈을 떴을 때는 어깨가 한결 가벼웠다.', reward: { en: 1 } }, go: 'tree' },
             { t: '가지를 엮어 불 위에 지붕을 얹는다', need: { trait: { craft: 1 } }, go: 'roof' }
           ]
         },

@@ -26,21 +26,32 @@
     return obj;
   }
   // 원문 칸. get(): 지금 값 / set(v): 바꾸기 / want: 'object' | 'array' | 'string' | 'any'
-  function box(h, { title, hint, get, set, want, done }) {
+  function box(h, { title, hint, get, set, want, done, draftId }) {
     const ta = h('textarea', { class: 'raw', spellcheck: false, value: write(get(), '') });
     const err = h('p', { class: 'warn' });
+    const id = RAW.key(draftId || title);
+    const staged = RAW.get(id);
+    const base = ta.value;
+    if (staged) {
+      ta.value = staged.text;
+      if (staged.base !== base) err.textContent = '원본 값이 바뀌었습니다. 적용 전에 원문을 확인하세요.';
+    }
+    ta.oninput = () => RAW.stage(id,ta.value === base ? null : {raw:true, text:ta.value, base:staged?.base ?? base});
+    const reset = () => {ta.value=write(get(),'');RAW.stage(id,null);err.textContent='';};
     const ok = (v) => (want === 'array' ? Array.isArray(v) : want === 'string' ? typeof v === 'string' : want === 'any' ? v !== null : v && typeof v === 'object' && !Array.isArray(v));
     const apply = () => {
       let v;
       try { v = parse(ta.value); } catch (e) { err.textContent = '읽을 수 없습니다: ' + e.message + ' (따옴표·쉼표·괄호를 확인하세요)'; return; }
       if (!ok(v)) { err.textContent = { array: '[ … ] 모양이어야 합니다.', string: "'글' 모양이어야 합니다.", object: '{ … } 모양이어야 합니다.' }[want || 'object'] || '비어 있습니다.'; return; }
       err.textContent = '';
+      if (RAW.get(id) && RAW.get(id).base !== write(get(),'') && !confirm('원래 값이 바뀌었습니다. 이 원문으로 바꿀까요?')) return;
+      RAW.stage(id,null);
       set(v);
       if (done) done();
     };
-    ta.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); apply(); } if (e.key === 'Tab') { e.preventDefault(); ta.setRangeText('  ', ta.selectionStart, ta.selectionEnd, 'end'); } });
+    ta.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); apply(); } if (e.key === 'Tab') { e.preventDefault(); ta.setRangeText('  ', ta.selectionStart, ta.selectionEnd, 'end'); ta.oninput(); } });
     return h('div', { class: 'sub rawbox' }, h('b', {}, title || '원문'), h('p', { class: 'hint' }, hint || '글로 바로 고칩니다. [적용](Ctrl+Enter)을 눌러야 바뀝니다. 저장은 위의 [저장].'), ta, err,
-      h('div', { class: 'row' }, h('button', { type: 'button', class: 'main', onclick: apply }, '적용'), h('button', { type: 'button', onclick: () => { ta.value = write(get(), ''); err.textContent = ''; } }, '되돌리기'), done ? h('button', { type: 'button', onclick: done }, '닫기') : null));
+      h('div', { class: 'row' }, h('button', { type: 'button', class: 'main', onclick: apply }, '적용'), h('button', { type: 'button', onclick: reset }, '되돌리기'), done ? h('button', { type: 'button', onclick: done }, '닫기') : null));
   }
   globalThis.RAW = { write, parse, replace, box };
 })();

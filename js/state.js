@@ -27,6 +27,7 @@
     const w = o.weapon === undefined ? W[Math.floor(rnd() * W.length)] : o.weapon;
     if (w) R.give(s, w, 1);
     if (o.with) Object.assign(s, R.copy(o.with)); // [수정 2026-11-26] 떠돌이 모드 표시(s.wander) — 첫 장면의 체크포인트에도 들어가게 먼저 둔다
+    if (o.prepareTest) o.prepareTest(s);
     R.enter(s, o.start || R.START_SCENE);
     return s;
   };
@@ -204,12 +205,20 @@
     const late = (sc.timed || []).find(x => s.time >= R.clock(x.after, (x.day || 1) + (s.dayOff || 0))); // [수정 2026-11-26] 이야기 팩 안의 '그날'은 팩에 들어간 날부터 센다(s.dayOff)
     if (late) return R.enter(s, late.go);
     s.mode = 'scene'; s.scene = id;
-    if (sc.checkpoint) {
+    // 길 선택 화면 대신 만남의 첫 장면에서 효과 적용 전에 저장한다.
+    const encounter = R.encOf(id);
+    if (sc.checkpoint || (encounter && s.adv && !s.adv.cur && s.detour === 'wander:road' && id === R.encKey(encounter, R.ENCOUNTERS[encounter].start) && s.checkpoint?.scene !== id)) {
       const snap = copy(Object.assign({}, s, { checkpoint: null, log: [], notes: [] }));
       s.checkpoint = snap;
     }
     R.apply(s, sc.on);
-    R.record(s, { enc: R.encOf(id) || undefined, title: sc.title, text: R.sceneText(s, sc), notes: s.notes, at: R.statusAt(s) }); // [수정 2026-11-26] at: 장면에 들어온 효과(on)까지 반영한 상태
+    const text = R.sceneText(s, sc);
+    if (s.arrival && (!R.encOf(id) || s.arrival.enc === R.encOf(id))) {
+      if (s.arrival.replace) text.splice(0, text.length, R.say(s, s.arrival.text));
+      else text.unshift(R.say(s, s.arrival.text));
+      delete s.arrival;
+    }
+    R.record(s, { enc: R.encOf(id) || undefined, title: sc.title, text, notes: s.notes, at: R.statusAt(s) }); // [수정 2026-11-26] at: 장면에 들어온 효과(on)까지 반영한 상태
     s.notes = [];
     if (sc.death) return R.die(s, sc.death);
     if (s.hp <= 0) return R.die(s, sc.hpDeath || 'wounds');
@@ -233,6 +242,34 @@
       }).filter(x => !x.hide);
   };
 
+  // 별도 결과가 있는 사건과 단순한 관계 변화만 판정한다. 비용·보상을 적용하기 전이다.
+  function twistChoice(sc, c, rnd) {
+    if (!c.go || c.chance || c.battle || c.shop || c.ally) return null;
+    const trust = c.do?.trust;
+    const trial = sc.trialTwist && trust?.deshTest;
+    const story = trial ? sc.trialTwist : c.twist;
+    const relation = !story && trust && Object.keys(c.do).length === 1;
+    if (!story && !relation) return null;
+    const values = trust ? Object.values(trust) : [];
+    if (relation && !values.every(n => n > 0) && !values.every(n => n < 0)) return null;
+    const bad = trial ? trial < 0 : story ? !!story.lucky : values[0] < 0;
+    const p = R.RULES.TWIST_PERCENT, roll = rnd() * 100;
+    const lucky = bad && roll < p.lucky;
+    const threshold = bad ? p.lucky + p.badQuiet : p.goodQuiet;
+    if (roll >= threshold) return null;
+    if (relation) {
+      // 대화 자체는 유지하고 상대가 받아들이는 방식만 달라진다.
+      const effect = lucky ? { trust: Object.fromEntries(Object.keys(trust).map(k => [k, 1])) } : null;
+      return { effect, go: c.go };
+    }
+    return {
+      text: lucky ? story.lucky : story.quiet,
+      effect: lucky ? (trial ? { trust: { deshTest: 1 } } : story.reward) : null,
+      // 시험 결과 장면의 관찰·단서 선택지와 이후 인카운트는 그대로 둔다.
+      replace: !!trial, go: trial ? c.go : '@back'
+    };
+  }
+
   R.choose = function (s, i, rnd) {
     rnd = rnd || Math.random;
     const x = s.mode === 'scene' && R.choices(s).find(x => x.i === i);
@@ -241,6 +278,21 @@
     s.ground = [];
     const rec = { pick: R.say(s, c.t), notes: [] }; // [수정 2026-11-26] {가명}
     R.record(s, rec);
+    const sc = R.SCENES[s.scene];
+    const twist = twistChoice(sc, c, rnd);
+    if (twist) {
+      if (twist.effect) R.apply(s, twist.effect);
+      rec.at = R.statusAt(s);
+      if (twist.replace) {
+        s.arrival = { text: twist.text, replace: true };
+        rec.notes = s.notes;
+      } else if (twist.text) {
+        R.record(s, { title: sc.title, text: [R.say(s, twist.text)], notes: s.notes, at: rec.at });
+      } else rec.notes = s.notes;
+      s.notes = [];
+      R.travel(s, twist.go, twist.text ? undefined : c.enc, rnd);
+      return true;
+    }
     R.apply(s, c.do);
     for (const id in (c.need || {}).trait || {}) R.useTrait(s, id, s.scene + '#' + i);
     if (c.chance && c.chance.trait) R.useTrait(s, c.chance.trait, s.scene + '#' + i);
@@ -249,7 +301,13 @@
     if (s.hp <= 0) R.die(s, c.hpDeath || 'wounds');
     else if (c.shop) R.openShop(s, c.shop);
     else if (c.battle) R.startBattle(s, c.battle, rnd);
-    else R.travel(s, c.chance ? (rnd() < R.chanceOf(s, c.chance) ? c.chance.win : c.chance.lose) : c.go, c.enc, rnd);
+    else {
+      const win = c.chance && rnd() < R.chanceOf(s, c.chance);
+      const to = c.chance ? (win ? c.chance.win : c.chance.lose) : c.go;
+      const intro = c.chance ? (win ? c.chance.winText : c.chance.loseText) : c.arrival;
+      if (intro) s.arrival = {text:intro, enc:R.encOf(to)};
+      R.travel(s, to, c.enc, rnd);
+    }
     return true;
   };
 

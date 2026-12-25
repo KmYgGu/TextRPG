@@ -5,7 +5,7 @@
   for (const k in R.CHAPTER_PARTS) BASE[k] = R[R.CHAPTER_PARTS[k]];
   const BASE_E = {}; for (const k in R.ENC_PARTS) BASE_E[k] = R[R.ENC_PARTS[k]];
   let chFile = new URLSearchParams(location.search).get('file') || ''; // [수정 2026-11-26] 고친 장 파일(비면 서버 기본 chapter1.js)
-  let C = null, version = '', cur = null, tab = 'scenes', dirty = false, errs = [], find = '', flowAt = null, X = null, encVersion = '', encId = null, D = null, flowDoc = '';
+  let C = null, cur = null, tab = 'scenes', dirty = false, errs = [], find = '', flowAt = null, X = null, encVersion = '', encId = null, D = null, flowDoc = '';
   const last = {}; // 문서마다 마지막으로 본 장면
   const rawOpen = new Set(); // [추가 2026-11-27] 원문 칸이 열려 있는 곳
   let P = null, packsVersion = '', chapterFiles = []; // [추가 2026-11-27] 이야기 팩(data/storypacks.js)
@@ -15,9 +15,9 @@
   // [수정 2026-11-28] 장면 고치는 방식: 'write' 글쓰기(기본 — 글만 쓰고 나머지는 눌러서 붙인다) · 'form' 칸으로 고치기 · 'script' 원고(글자로)
   let editMode = store.get('mode', store.get('script', false) ? 'script' : 'write'); const drafts = {}; const more = new Set();
   let focusPara = null; // 글쓰기: 다시 그린 뒤 글자 칸을 이어서 쓸 자리 [문단 번호, 글자 위치]
-  let hist = [], hi = -1, histTimer = 0;
+
   const rawBtn = (key, label) => btn(rawOpen.has(key) ? '원문 닫기' : (label || '원문으로 고치기'), () => { if (rawOpen.has(key)) rawOpen.delete(key); else rawOpen.add(key); draw(); }, 'mini rawtoggle');
-  const rawBox = (key, o) => (rawOpen.has(key) ? RAW.box(h, Object.assign({ done: () => { rawOpen.delete(key); draw(); } }, o, { set: (v) => { o.set(v); touch(true); } })) : null);
+  const rawBox = (key, o) => (rawOpen.has(key) ? RAW.box(h, Object.assign({ draftId:key, done: () => { rawOpen.delete(key); draw(); } }, o, { set: (v) => { o.set(v); touch(true); } })) : null);
   const curKey = () => (tab === 'enc' ? R.encKey(encId, cur) : cur);
 
   // ── 작은 도구 ──
@@ -35,67 +35,169 @@
   function move(list, i, d) { const j = i + d; if (j < 0 || j >= list.length) return; [list[i], list[j]] = [list[j], list[i]]; touch(true); }
 
   // ── 상태 ──
-  function sync() { // 고친 내용을 게임 데이터 자리에 놓고 검사한다
-    for (const k in R.CHAPTER_PARTS) R[R.CHAPTER_PARTS[k]] = Object.assign({}, k === 'scenes' || k === 'ends' || k === 'shops' ? {} : BASE[k], C[k]);
-    for (const k in R.ENC_PARTS) R[R.ENC_PARTS[k]] = Object.assign({}, BASE_E[k], k === 'enemies' ? {} : C[k], X[k], C[k]);
-    R.ENCOUNTERS = X.encounters; R.SCENES = Object.assign({}, C.scenes); R.placeEncounters(X.encounters);
-    R.START_SCENE = C.start; R.START_TIME = C.startTime;
-    try { errs = R.validate(); } catch (e) { errs = [{ scene: null, msg: '검사하지 못함: ' + e.message }]; }
+  function sync() {
+    try { errs = loadProject(project()); }
+    catch (e) { errs = [{ level:'오류', scene:null, msg:'검사 실패 · '+e.message }]; }
   }
   let timer = 0;
   function touch(redraw) {
     dirty = true;
     if ((tab === 'scenes' || tab === 'enc') && cur) { const k = curKey(); const j = recent.indexOf(k); if (j >= 0) recent.splice(j, 1); recent.unshift(k); recent.length = Math.min(recent.length, 30); }
-    clearTimeout(histTimer); histTimer = setTimeout(remember, 700);
-    if (redraw) { sync(); draw(); return; }
+    session.change(); draftChanged();
+    if (redraw) { clearTimeout(timer); session.remember(); sync(); draw(); return; }
     showState();
     clearTimeout(timer);
     timer = setTimeout(() => { sync(); drawSide(); drawPeek(); drawTree(); drawLists(); drawWarn(); showState(); }, 300);
   }
-  // ── 되돌리기 ── 고친 뒤 잠깐 멈추면 그때의 모습을 남긴다(60개까지)
-  const snap = () => JSON.stringify({ C, X, P });
-  function remember() { const s = snap(); if (hist[hi] === s) return; hist = hist.slice(0, hi + 1); hist.push(s); if (hist.length > 60) hist.shift(); hi = hist.length - 1; undoState(); }
-  function undoState() { $('undo').disabled = hi <= 0; $('redo').disabled = hi >= hist.length - 1; }
-  function travelTo(i) {
-    clearTimeout(histTimer); remember();
-    if (i < 0 || i >= hist.length) return;
-    hi = i; const o = JSON.parse(hist[hi]);
-    for (const k of ['C', 'X', 'P']) if (k === 'C') { RAW.replace(C, o.C); } else if (k === 'X') { RAW.replace(X, o.X); } else if (P && o.P) { P.splice(0, P.length, ...o.P); }
-    D = tab === 'enc' && encId && X.encounters[encId] ? X.encounters[encId] : C;
-    if (!D.scenes[cur]) cur = D.start;
-    dirty = true; sync(); draw(); undoState();
+  let chapters = {}, versions, session, saved, saving = false, recoveryTimer, storageError = '';
+  function normalizeProject() {
+    for (const c of Object.values(chapters)) for (const k in R.CHAPTER_PARTS) c[k] ||= {};
+    for (const k in R.ENC_PARTS) X[k] ||= {};
+    X.encounters ||= {};
   }
-  function showState(msg, bad) {
-    $('state').textContent = msg || (dirty ? '저장하지 않음' : '저장됨') + (errs.length ? ` · 확인할 곳 ${errs.length}` : ' · 문제 없음');
-    $('state').className = bad ? 'bad' : '';
+  const project = () => ({ chapters, encounters:X, packs:P });
+  const payload = () => ({ ...project(), versions, encVersion, packsVersion });
+  const pending = () => dirty || keys(drafts).length;
+  const recoveryKey = 'ed.recovery.' + crypto.randomUUID();
+  function backup() {
+    clearTimeout(recoveryTimer); recoveryTimer = 0;
+    try {
+      if (!pending()) localStorage.removeItem(recoveryKey);
+      else localStorage.setItem(recoveryKey, JSON.stringify({ time: Date.now(), file: chFile, data: payload(), drafts }));
+      storageError = '';
+    } catch { storageError = ' · 임시 저장 실패'; showState(); }
   }
-
-  async function open() {
-    const r = await (await fetch('/api/chapter' + (chFile ? '?file=' + encodeURIComponent(chFile) : ''))).json();
-    if (r.error) throw new Error(r.error);
-    C = r.chapter; version = r.version; X = r.encounters; encVersion = r.encVersion; dirty = false;
-    P = r.packs || null; packsVersion = r.packsVersion || '';
-    X.encounters = X.encounters || {};
-    for (const k in R.ENC_PARTS) X[k] = X[k] || {};
-    if (!X.encounters[encId]) encId = keys(X.encounters)[0] || null;
-    D = C;
-    for (const k in R.CHAPTER_PARTS) C[k] = C[k] || {};
-    if (!C.scenes[cur]) cur = C.start;
-    hist = []; hi = -1; remember();
+  function draftChanged() {
+    if (!recoveryTimer) recoveryTimer = setTimeout(backup, 1200);
+    showState();
+  }
+  function selectChapter(file, id) {
+    session.remember();
+    chFile = file; C = chapters[file]; $('chapter').value = file;
+    history.replaceState(null, '', '?file=' + encodeURIComponent(file));
+    tab = 'scenes'; flowDoc = ''; flowAt = null; FLOW.reset(); cur = id || C.start;
+    find = ''; filter = 'all'; rawOpen.clear(); D = C;
     sync(); draw();
   }
-  async function save(force) {
-    document.activeElement && document.activeElement.blur();
-    try {
-      const res = await fetch('/api/chapter' + (chFile ? '?file=' + encodeURIComponent(chFile) : ''), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Editor': '1' }, body: JSON.stringify({ chapter: C, version, encounters: X, encVersion, packs: P, packsVersion, force: !!force }) });
-      const r = await res.json();
-      if (res.status === 409) { if (confirm('파일이 편집기 밖에서 바뀌었습니다.\n지금 내용으로 덮어쓸까요? (바뀐 파일은 data/backup 에 남습니다)')) return save(true); return false; }
-      if (!res.ok) throw new Error(r.error);
-      version = r.version; encVersion = r.encVersion; if (r.packsVersion) packsVersion = r.packsVersion; dirty = false; sync(); drawSide(); showState();
-      return true;
-    } catch (e) { showState('저장하지 못했습니다: ' + e.message, true); return false; }
+  function refresh() {
+    normalizeProject(); C = chapters[chFile];
+    if (!X.encounters[encId]) encId = keys(X.encounters)[0] || null;
+    D = tab === 'enc' && encId ? X.encounters[encId] : C;
+    if (!D.scenes[cur]) cur = D.start;
+    sync(); draw();
   }
-
+  function travelTo(delta) {
+    if (!session || saving || !applyDrafts() || !session.move(delta)) return;
+    dirty = JSON.stringify(project()) !== saved; refresh(); backup();
+  }
+  function showState(msg, bad) {
+    const count = keys(drafts).length;
+    $('state').textContent = msg || (saving ? '저장 중' : pending() ? '저장하지 않음' : '저장됨') +
+      (count ? ' · 미적용 원고 ' + count : '') + (errs.length ? ' · 확인 ' + errs.length : ' · 문제 없음') + storageError;
+    $('state').className = bad || storageError || errs.some(e => e.level === '오류') ? 'bad' : '';
+  }
+  RAW.key = k => 'raw/'+(tab === 'enc' || k.startsWith('p:') ? 'common' : chFile)+'/'+k;
+  RAW.get = k => drafts[k];
+  RAW.stage = (k,v) => { if (v) drafts[k]=v; else delete drafts[k]; draftChanged(); };
+  function applyDrafts() {
+    const raw = keys(drafts).filter(k => drafts[k].raw);
+    if (raw.length) {
+      alert('먼저 원문 칸에서 적용하세요. 미적용 글은 작업 도구의 임시 원고에 있습니다.\n'+raw.join('\n'));
+      return false;
+    }
+    const jobs = [];
+    for (const [key, draft] of Object.entries(drafts)) {
+      const doc = draft.enc ? X.encounters[draft.enc] : chapters[draft.file];
+      const sc = doc?.scenes[draft.id];
+      const r = sc && SCRIPT.parse(draft.text, sc, {scenes:doc.scenes, okId, enc:!!draft.enc});
+      if (!sc || r.bad || draft.base !== JSON.stringify(sc)) {
+        if (sc) {
+          editMode = 'script';
+          if (draft.enc) goEnc(draft.enc,draft.id); else selectChapter(draft.file,draft.id);
+        }
+        alert(key + '\n' + (r?.bad?.join('\n') || '원래 장면이 바뀌었습니다. 원고를 확인하고 직접 적용하거나 작업 도구에서 복사하세요.'));
+        return false;
+      }
+      jobs.push(() => {
+        sc.title = r.scene.title; sc.text = r.scene.text;
+        if (sc.death === undefined && sc.end === undefined) sc.choices = r.scene.choices;
+        for (const id of r.made) doc.scenes[id] ||= {title:id,text:[''],choices:draft.enc ? [{t:'가던 길을 간다',go:'@back'}] : []};
+        delete drafts[key];
+      });
+    }
+    if (jobs.length) { jobs.forEach(f => f()); touch(true); }
+    return true;
+  }
+  async function open() {
+    const r = await (await fetch('/api/project')).json();
+    if (r.error) throw Error(r.error);
+    ({ chapters, versions, encounters:X, encVersion, packs:P, packsVersion } = r);
+    chapterFiles = keys(chapters);
+    if (!chapterFiles.includes(chFile)) chFile = chapterFiles.includes(r.first) ? r.first : chapterFiles[0];
+    normalizeProject(); saved = JSON.stringify(project());
+    const sel = h('select', {id:'chapter', title:'고칠 장', onchange: e => selectChapter(e.target.value)},
+      chapterFiles.map((n,i) => h('option',{value:n}, (i+1)+'장 · '+n)));
+    $('state').before(sel);
+    session = editSession(project, (undo,redo) => { $('undo').disabled = !undo; $('redo').disabled = !redo; });
+    $('undo').disabled = $('redo').disabled = true;
+    const active = new Set();
+    if (navigator.locks?.query) {
+      for (const lock of (await navigator.locks.query()).held) active.add(lock.name);
+      navigator.locks.request(recoveryKey, () => new Promise(resolve => addEventListener('pagehide',resolve,{once:true})));
+    }
+    function recover(key, record) {
+      if (saving) return;
+      if (pending() && !confirm('현재 작업을 임시 기록으로 바꿀까요?')) return;
+      const data = record.data;
+      if (JSON.stringify(data.versions) !== JSON.stringify(versions) || data.encVersion !== encVersion || data.packsVersion !== packsVersion) {
+        alert('원본이 변경되었습니다. 작업 도구에서 기록을 내려받아 비교하세요.'); return;
+      }
+      session.remember();
+      ({chapters,encounters:X,packs:P} = structuredClone(data)); normalizeProject();
+      for (const k of keys(drafts)) delete drafts[k];
+      Object.assign(drafts,record.drafts);
+      dirty = true; session.change(); selectChapter(record.file); backup();
+      const first = Object.values(drafts).find(d => !d.raw);
+      if (first) {
+        editMode='script';
+        if(first.enc)goEnc(first.enc,first.id);else selectChapter(first.file,first.id);
+      }
+      if (!storageError && key !== recoveryKey && !active.has(key)) localStorage.removeItem(key);
+    }
+    encId = keys(X.encounters)[0] || null;
+    selectChapter(chFile);
+    const api = { h, btn, project, recover, drafts, recoveryKey, applyDrafts,
+      get file(){return chFile;}, get errors(){sync();return errs;},
+      checkpoint: () => session.remember(),
+      changed(){dirty = true; session.change(); refresh(); draftChanged();},
+      jump(file,id,enc){if (enc) goEnc(enc,id); else if (chapters[file]) selectChapter(file,id);},
+      get at(){return curKey();}, save, pending };
+    installWorkbench(api); installTesting(api);
+    try {
+      const key = Object.keys(localStorage).filter(k => k.startsWith('ed.recovery.') && !active.has(k)).sort((a,b) => JSON.parse(localStorage[b]).time - JSON.parse(localStorage[a]).time)[0];
+      if (key && confirm('저장하지 않은 임시 기록이 있습니다. 복구할까요? 취소해도 작업 도구에 남습니다.')) recover(key, JSON.parse(localStorage[key]));
+    } catch { storageError = ' · 임시 기록 확인 실패'; showState(); }
+  }
+  async function save() {
+    if (!session || saving) return false;
+    document.activeElement?.blur();
+    try {
+      if (!applyDrafts()) return false;
+      sync(); session.remember();
+      const bad = errs.filter(e => e.level === '오류');
+      if (bad.length) { alert('저장 전 수정이 필요합니다.\n' + bad.slice(0,8).map(e => (e.scene || '')+' '+e.msg).join('\n')); return false; }
+      backup();
+      const snapshot = JSON.stringify(project());
+      saving = true; showState();
+      const res = await fetch('/api/project', {method:'POST',headers:{'Content-Type':'application/json','X-Editor':'1'},body:JSON.stringify(payload())});
+      const r = await res.json();
+      if (!res.ok) throw Error(r.error);
+      ({versions,encVersion,packsVersion} = r);
+      saved = snapshot; dirty = JSON.stringify(project()) !== saved;
+      saving = false; backup(); sync(); drawSide(); showState();
+      return !pending();
+    } catch (e) { saving = false; showState('저장 실패 · ' + e.message, true); return false; }
+  }
   // ── 조건 · 효과 ── { know: ['a','b'], item: { x: 2 } } 를 한 줄에 하나씩 편집한다
   const pick = (table, label) => ({ opts: () => keys(R[table]).map(id => [id, (label || nameOf)(R[table][id]) + ` (${id})`]) });
   const idText = (listId, ph) => ({ listId, ph });
@@ -149,10 +251,10 @@
     return o;
   }
   // 편집 중인 줄은 객체에 붙여 기억해 둔다(아직 비어 있는 줄이 사라지지 않게).
-  const pending = new WeakMap();
+  const conditionDrafts = new WeakMap();
   function rules(owner, prop, S, title) {
     const id = owner[prop] || null;
-    const mem = pending.get(owner) || {}; pending.set(owner, mem);
+    const mem = conditionDrafts.get(owner) || {}; conditionDrafts.set(owner, mem);
     if (!mem[prop] || mem[prop].from !== JSON.stringify(id)) mem[prop] = { from: JSON.stringify(id), rows: flat(id, S) };
     const rows = mem[prop].rows;
     const put = (redraw) => {
@@ -198,7 +300,7 @@
     const show = () => {
       const id = o[k], back = tab === 'enc' && id === '@back', ok = back || (id && D.scenes[id]);
       inp.classList.toggle('bad', !ok);
-      note.replaceChildren(back ? h('span', { class: 'hint' }, '원래 가려던 곳으로') : ok ? btn(`${D.scenes[id].title} 열기`, () => go(id)) : id && okId(id) ? btn(`'${id}' 장면 만들기`, () => { D.scenes[id] = blank(id); go(id); dirty = true; sync(); draw(); }) : id ? h('span', { class: 'hint' }, '글자로 시작하고 빈칸 없이') : btn('＋ 이어 쓰기 (새 장면)', () => { const nid = freeId(D.scenes, '새장면'); D.scenes[nid] = blank(nid); o[k] = nid; go(nid); touch(true); }));
+      note.replaceChildren(back ? h('span', { class: 'hint' }, '원래 가려던 곳으로') : ok ? btn(`${D.scenes[id].title} 열기`, () => go(id)) : id && okId(id) ? btn(`'${id}' 장면 만들기`, () => { D.scenes[id] = blank(id); go(id); touch(true); }) : id ? h('span', { class: 'hint' }, '글자로 시작하고 빈칸 없이') : btn('＋ 이어 쓰기 (새 장면)', () => { const nid = freeId(D === C ? R.SCENES : D.scenes, '새장면'); D.scenes[nid] = blank(nid); o[k] = nid; go(nid); touch(true); }));
     };
     show();
     return h('div', { class: 'row' }, h('label', {}, label), inp, note);
@@ -221,6 +323,8 @@
   }
   function goEnc(id, sc) { setTab('enc'); last['enc:' + encId] = cur; encId = id; pickDoc(); if (sc && D.scenes[sc]) cur = sc; draw(); $('form').scrollTop = 0; }
   function go(id) {
+    const file = chapterFiles.find(n => Object.hasOwn(chapters[n].scenes,id));
+    if (file && file !== chFile && !(tab === 'enc' && D.scenes[id])) return selectChapter(file,id);
     const m = /^enc:([^/]+)\/(.+)$/.exec(id);
     if (m) return goEnc(m[1], m[2]);
     if (!(tab === 'enc' && D !== C && D.scenes[id])) setTab('scenes');
@@ -229,7 +333,8 @@
 
   function rename(old, id) {
     if (id === old) return;
-    if (!okId(id) || D.scenes[id]) { alert('쓸 수 없는 이름입니다. 글자로 시작하고, 빈칸과 기호 없이, 겹치지 않게 정해 주세요.'); return; }
+    if (keys(drafts).length) return alert('먼저 원고를 적용하세요.');
+    if (!okId(id) || D.scenes[id] || (D === C && R.SCENES[id])) { alert('쓸 수 없는 이름입니다. 글자로 시작하고, 빈칸과 기호 없이, 겹치지 않게 정해 주세요.'); return; }
     const re = {}; for (const k in D.scenes) re[k === old ? id : k] = D.scenes[k];
     D.scenes = re;
     const fix = (o, k) => { if (o && o[k] === old) o[k] = id; };
@@ -237,6 +342,9 @@
       (D.scenes[k].timed || []).forEach(x => fix(x, 'go'));
       (D.scenes[k].choices || []).forEach(c => { fix(c, 'go'); ['win', 'lose'].forEach(n => fix(c.chance, n)); ['win', 'fled', 'talked', 'gone'].forEach(n => fix(c.battle, n)); });
     }
+    for (const sc of Object.values(D.scenes)) for (const r of sc.route || []) fix(r, 'go');
+    for (const d of Object.values(D.decks || {})) d.cards = d.cards.map(x => x === old ? id : x);
+    if (D === C) for (const p of P || []) if (p.chapter === chapterFiles.indexOf(chFile)) fix(p,'entry');
     fix(D, 'start'); cur = id;
   }
 
@@ -260,7 +368,7 @@
       };
       const paint = h('select', { title: '글을 끌어 고른 뒤 선택', onchange: (e) => { if (e.target.value) wrapSel(e.target.value); e.target.value = ''; } }, [h('option', { value: '' }, '고른 글에 연출…'), ...keys(R.TEXT_FX).map(k => h('option', { value: k }, k + ' — ' + R.TEXT_FX[k].feel)), h('option', { value: R.FX_PAUSE }, '멈춤 — 잠깐 쉰다 (그 자리에)')]);
       const clear = btn('연출 지우기', () => { const a = ta.selectionStart, b = ta.selectionEnd; if (a === b) ta.value = R.plainText(ta.value); else ta.setRangeText(R.plainText(ta.value.slice(a, b)), a, b, 'select'); ta.oninput(); });
-      const whole = h('select', { onchange: (e) => { if (e.target.value) obj().fx = e.target.value; else if (typeof list[i] === 'object') { delete list[i].fx; if (keys(list[i]).join() === 't' && !pending.get(list[i])) list[i] = list[i].t; } touch(); } }, [h('option', { value: '' }, '문단 전체 연출 없음'), ...keys(R.TEXT_FX).map(k => h('option', { value: k, selected: typeof b === 'object' && b.fx === k }, '문단 전체: ' + k))]);
+      const whole = h('select', { onchange: (e) => { if (e.target.value) obj().fx = e.target.value; else if (typeof list[i] === 'object') { delete list[i].fx; if (keys(list[i]).join() === 't' && !conditionDrafts.get(list[i])) list[i] = list[i].t; } touch(); } }, [h('option', { value: '' }, '문단 전체 연출 없음'), ...keys(R.TEXT_FX).map(k => h('option', { value: k, selected: typeof b === 'object' && b.fx === k }, '문단 전체: ' + k))]);
       box.append(ta, h('div', { class: 'row' }, paint, clear, whole));
     } else if (kind === 'art') {
       const row = h('div', { class: 'row' });
@@ -268,11 +376,11 @@
         h('select', { onchange: (e) => { if (e.target.value) b.place = e.target.value; else delete b.place; touch(); } }, [['', '가득'], ['left', '왼쪽에 작게'], ['right', '오른쪽에 작게']].map(x => h('option', { value: x[0], selected: (b.place || '') === x[0] }, x[1]))),
         btn('그림 파일 넣기', () => upload((id) => { b.art = id; touch(true); })));
       box.append(row, h('div', { class: 'row' }, h('label', {}, '설명글'), h('input', { class: 'grow', value: b.caption || '', oninput: (e) => { if (e.target.value) b.caption = e.target.value; else delete b.caption; touch(); } })));
-    } else box.append(RAW.box(h, { title: '직접 만든 블록', get: () => list[i], set: (v) => { list[i] = v; touch(true); } }));
+    } else box.append(RAW.box(h, { draftId:'block:'+curKey()+':'+i, title: '직접 만든 블록', get: () => list[i], set: (v) => { list[i] = v; touch(true); } }));
     const when = typeof list[i] === 'object' && list[i].if;
-    if (when || (typeof list[i] === 'object' && pending.get(list[i]))) {
+    if (when || (typeof list[i] === 'object' && conditionDrafts.get(list[i]))) {
       box.append(rules(list[i], 'if', COND, '이 조건이 모두 맞을 때만 나온다'));
-    } else box.append(h('div', { class: 'row' }, btn('조건 붙이기', () => { pending.set(obj(), {}); touch(true); })));
+    } else box.append(h('div', { class: 'row' }, btn('조건 붙이기', () => { conditionDrafts.set(obj(), {}); touch(true); })));
     return box;
   }
   const selectFrom = (ids, v, fn, label) => h('select', { class: 'grow', onchange: (e) => fn(e.target.value) }, [...(v && !ids.includes(v) ? [h('option', { value: v, selected: true }, v + ' (없음)')] : v ? [] : [h('option', { value: '' }, '고르기…')]), ...ids.map(k => h('option', { value: k, selected: k === v }, label ? label(k) : (R.ART[k] && R.ART[k].alt ? R.ART[k].alt + ` (${k})` : k)))]);
@@ -309,12 +417,20 @@
   function choiceBody(sc, i, box) {
     const c = sc.choices[i], kind = c.battle ? 'battle' : c.shop !== undefined ? 'shop' : c.chance ? 'chance' : 'go';
     box.append(h('div', { class: 'row' }, h('label', {}, '고르면'), h('select', { onchange: (e) => {
-      delete c.go; delete c.battle; delete c.chance; delete c.shop;
+      delete c.go; delete c.battle; delete c.chance; delete c.shop; delete c.arrival;
       if (e.target.value === 'go') c.go = ''; else if (e.target.value === 'shop') c.shop = keys(C.shops)[0] || '';
       else if (e.target.value === 'chance') c.chance = { p: 0.5, win: '', lose: '' }; else c.battle = { enemy: keys(R.ENEMIES)[0], win: '', fled: '', talked: '', gone: '' };
       touch(true);
     } }, [['go', '장면으로 간다'], ['chance', '확률로 갈린다'], ['battle', '전투가 벌어진다'], ['shop', '상인과 거래한다']].map(x => h('option', { value: x[0], selected: x[0] === kind }, x[1])))));
     if (kind === 'go') box.append(sceneInput(c, 'go', '갈 장면'));
+    if (kind === 'go' || kind === 'chance') {
+      const arrival = (o,k,label) => h('div',{class:'row'},h('label',{},label),
+        h('input',{class:'grow',value:o[k]||'',placeholder:'다음 장면 본문 앞에 한 번 표시',oninput:e=>{
+          if(e.target.value)o[k]=e.target.value;else delete o[k];touch();
+        }}));
+      if (kind === 'go') box.append(arrival(c,'arrival','도입 문장'));
+      else box.append(arrival(c.chance,'winText','성공 도입'),arrival(c.chance,'loseText','실패 도입'));
+    }
     if (kind === 'shop') box.append(h('div', { class: 'row' }, h('label', {}, '상인'), selectFrom(keys(R.SHOPS), c.shop, (v) => { c.shop = v; touch(); }, k => R.SHOPS[k].name)));
     if (kind === 'chance') box.append(h('div', { class: 'row' }, h('label', {}, '성공 확률(%)'), h('input', { type: 'number', min: 0, max: 100, value: Math.round(c.chance.p * 100), oninput: (e) => { c.chance.p = R.clamp(Number(e.target.value) || 0, 0, 100) / 100; touch(); } })), h('div', { class: 'row' }, h('label', {}, '돕는 특성'), h('select', { onchange: (e) => { if (e.target.value) c.chance.trait = e.target.value; else delete c.chance.trait; touch(); } }, [h('option', { value: '' }, '없음'), ...keys(R.TRAITS).map(k => h('option', { value: k, selected: c.chance.trait === k }, R.TRAITS[k].name))]), h('span', { class: 'hint' }, '한 단계마다 +10%')), sceneInput(c.chance, 'win', '성공하면'), sceneInput(c.chance, 'lose', '실패하면'));
     if (kind === 'battle') box.append(h('div', { class: 'row' }, h('label', {}, '상대'), selectFrom(keys(R.ENEMIES), c.battle.enemy, (v) => { c.battle.enemy = v; touch(); }, (k) => R.ENEMIES[k].name)),
@@ -330,16 +446,21 @@
 
   // [추가 2026-11-27] 원고로 쓰기(tools/editor/script.js). 적용하기 전까지는 장면을 바꾸지 않는다
   function scriptBox(sc) {
-    const key = curKey(), ta = h('textarea', { class: 'script', spellcheck: false, value: drafts[key] ?? SCRIPT.toText(sc, { scenes: D.scenes }) });
+    const key = tab === 'enc' ? curKey() : chFile+'/'+cur;
+    const stage = () => {
+      drafts[key] = {file:chFile, enc:tab === 'enc' ? encId : null, id:cur, text:ta.value, base:drafts[key]?.base ?? JSON.stringify(sc)};
+      draftChanged();
+    };
+    const ta = h('textarea', { class: 'script', spellcheck: false, value: drafts[key]?.text ?? SCRIPT.toText(sc, { scenes: D.scenes }) });
     const msg = h('div', {});
     // [추가 2026-11-27] 자동 완성(SCRIPT.suggest): ↑↓ 고르기, Tab(또는 고른 뒤 Enter) 넣기, Esc 닫기
     const pop = h('div', { class: 'suggest', hidden: true });
     let sug = null, sel = 0, moved = false;
-    const flags = () => { const s = new Set(); (function walk(o) { if (!o || typeof o !== 'object') return; for (const k in o) { if (k === 'flag' || k === 'not') [].concat(o[k]).forEach(x => typeof x === 'string' && s.add(x)); else walk(o[k]); } })([C.scenes, X.encounters]); return [...s].sort(); };
+    const flags = () => { const s = new Set(); (function walk(o) { if (!o || typeof o !== 'object') return; for (const k in o) { if (k === 'flag' || k === 'not') [].concat(o[k]).forEach(x => typeof x === 'string' && s.add(x)); else walk(o[k]); } })([chapters, X.encounters]); return [...s].sort(); };
     const close = () => { sug = null; pop.hidden = true; };
     const put = (it) => {
       const v = ta.value; ta.value = v.slice(0, sug.from) + it.insert + v.slice(sug.to);
-      const at = sug.from + it.insert.length; ta.setSelectionRange(at, at); drafts[key] = ta.value; ta.focus();
+      const at = sug.from + it.insert.length; ta.setSelectionRange(at, at); stage(); ta.focus();
       if (/:$/.test(it.insert)) update(); else close();
     };
     const paint = () => pop.replaceChildren(...sug.items.map((it, i) => h('button', { type: 'button', class: 'sitem' + (i === sel ? ' on' : ''), onmousedown: (e) => { e.preventDefault(); put(it); } }, it.label, it.hint ? h('small', {}, it.hint) : null)));
@@ -351,7 +472,7 @@
       pop.style.left = Math.min(ta.offsetLeft + xy.x, ta.offsetLeft + ta.clientWidth - 260) + 'px'; pop.style.top = (ta.offsetTop + xy.y - ta.scrollTop + 4) + 'px';
       pop.hidden = false;
     }
-    ta.oninput = () => { drafts[key] = ta.value; update(); };
+    ta.oninput = () => { stage(); update(); };
     ta.addEventListener('click', update); ta.addEventListener('blur', () => setTimeout(close, 100));
     ta.addEventListener('keydown', (e) => {
       if (!sug) return;
@@ -360,6 +481,7 @@
       else if (e.key === 'Escape') { e.preventDefault(); close(); }
     });
     const apply = () => {
+      if (drafts[key] && drafts[key].base !== JSON.stringify(sc) && !confirm('장면이 변경됐습니다. 원고로 덮어쓸까요?')) return;
       const r = SCRIPT.parse(ta.value, sc, { scenes: D.scenes, okId, enc: tab === 'enc' });
       if (r.bad) { msg.replaceChildren(...r.bad.map(x => h('p', { class: 'warn' }, '⚠ ' + x))); return; }
       sc.title = r.scene.title; sc.text = r.scene.text; if (sc.death === undefined && sc.end === undefined) sc.choices = r.scene.choices;
@@ -371,7 +493,7 @@
     ta.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); apply(); } });
     return [h('h2', {}, '원고', drafts[key] !== undefined ? h('small', { class: 'hint' }, '  · 적용하지 않은 글이 있음') : null),
       h('p', { class: 'hint' }, '# 제목 / 문단은 빈 줄로 / > 선택지 글 [30분, 체력-1, 돈+2, 쉬기, 호밀빵+1, 기록:이름] → 갈 장면' + (tab === 'enc' ? '(원래 길)' : '') + ' — 없는 장면 이름을 쓰면 새로 만든다. ⟨ ⟩ 은 칸 화면에서 고칠 것이 더 있다는 표시. 죽음·결말·장면 설정은 [칸으로 고치기]에서.'),
-      h('div', { class: 'scriptwrap' }, ta, pop), msg, h('div', { class: 'row' }, h('button', { type: 'button', class: 'main', onclick: apply }, '적용 (Ctrl+Enter)'), btn('처음대로', () => { delete drafts[key]; draw(); }, ''))];
+      h('div', { class: 'scriptwrap' }, ta, pop), msg, h('div', { class: 'row' }, h('button', { type: 'button', class: 'main', onclick: apply }, '적용 (Ctrl+Enter)'), btn('처음대로', () => { delete drafts[key]; backup(); draw(); }, ''))];
   }
   // ── [추가 2026-11-28] 글쓰기: 글은 글만 쓴다. 문단·선택지에 붙은 것(조건·효과·갈 곳)은 옆에 표시로 보이고, 누르면 펼쳐서 고른다 ──
   const titleOf = (id) => (id === '@back' ? '원래 가려던 곳' : id === '@pause' ? '이야기를 멈추고 길로' : (D.scenes[id] && D.scenes[id].title) || id);
@@ -395,7 +517,7 @@
     const asObj = (i) => { if (typeof list[i] === 'string') list[i] = { t: list[i] }; return list[i]; };
     const para = (i) => {
       const b = list[i], key = `w:p:${curKey()}:${i}`, isOpen = more.has(key);
-      const toggle = () => { if (isOpen) { more.delete(key); if (typeof list[i] === 'object' && keys(list[i]).join() === 't') list[i] = list[i].t; } else { more.add(key); asObj(i); pending.set(list[i], {}); } draw(); }; // 닫을 때 조건·연출이 없으면 다시 글만으로
+      const toggle = () => { if (isOpen) { more.delete(key); if (typeof list[i] === 'object' && keys(list[i]).join() === 't') list[i] = list[i].t; } else { more.add(key); asObj(i); conditionDrafts.set(list[i], {}); } draw(); }; // 닫을 때 조건·연출이 없으면 다시 글만으로
       if (!plain(b)) return h('div', { class: 'wblock other' }, h('span', { class: 'wchip' }, b.art !== undefined ? '🖼 삽화 ' + b.art : '▦ 다른 블록'), h('span', { class: 'hint' }, ' — [칸으로 고치기]에서'), btn('✕', () => { list.splice(i, 1); touch(true); }, 'mini del'));
       const ta = h('textarea', { class: 'wpara', rows: 1, value: textOf(b), placeholder: i === 0 ? '이야기를 쓰세요. Enter 로 다음 문단.' : '' });
       ta.oninput = () => { setText(i, ta.value); touch(); };
@@ -456,7 +578,7 @@
     const keyOf = (id) => (tab === 'enc' ? R.encKey(encId, id) : id);
     TREE.render(el, { h, D, cur, go, bad: (id) => errs.some(e => e.scene === keyOf(id)),
       make: (id) => { if (!okId(id)) return alert('장면 이름은 글자로 시작하고 빈칸이 없어야 합니다.'); D.scenes[id] = blank(id); go(id); touch(true); },
-      write: (c) => { const sc = D.scenes[cur], nid = freeId(D.scenes, '새장면'); D.scenes[nid] = blank(nid); if (c) c.go = nid; else (sc.choices = sc.choices || []).push({ t: '', go: nid }); touch(true); } });
+      write: (c) => { const sc = D.scenes[cur], nid = freeId(D === C ? R.SCENES : D.scenes, '새장면'); D.scenes[nid] = blank(nid); if (c) c.go = nid; else (sc.choices = sc.choices || []).push({ t: '', go: nid }); touch(true); } });
   }
 
   // ── 장면 폼 ──
@@ -474,7 +596,7 @@
         h('h2', {}, '갈림 — 위에서부터 조건이 맞는 첫 길로 곧장 간다 (글 없음)'),
         ...sc.route.map((r, i) => h('div', { class: 'row' }, `${i + 1}. ${r.if ? words(r.if, COND) : '그 밖에'} → `, r.deck ? `카드 묶음 ${r.deck}에서 한 장(다 쓰면 다음 줄)` : btn(r.go === '@pause' ? '이야기를 멈추고 길로' : ((D.scenes[r.go] || {}).title || r.go), () => D.scenes[r.go] && go(r.go)))),
         // [수정 2026-11-27] 갈림 장면도 원문으로 고친다(조건 if, 갈 곳 go, 카드 묶음 deck)
-        RAW.box(h, { title: '갈림 장면 원문', hint: "route: [{ if: { 조건 }, go: '장면' }, { deck: '묶음' }, { go: '그 밖에' }] — 위에서부터 맞는 첫 줄로 간다. 카드 묶음은 [장 설정 원문]의 decks.", get: () => sc, set: (v) => { RAW.replace(sc, v); touch(true); } }));
+        RAW.box(h, { draftId:'route:'+curKey(), title: '갈림 장면 원문', hint: "route: [{ if: { 조건 }, go: '장면' }, { deck: '묶음' }, { go: '그 밖에' }] — 위에서부터 맞는 첫 줄로 간다. 카드 묶음은 [장 설정 원문]의 decks.", get: () => sc, set: (v) => { RAW.replace(sc, v); touch(true); } }));
       drawWarn(); return;
     }
     f.replaceChildren(...[ // [수정 2026-11-27] 닫힌 원문 칸(null)이 'null' 글자로 찍히지 않게 거른다
@@ -529,7 +651,7 @@
       return box;
     };
     const add = () => { const id = (prompt('팩 이름표 (영어로 시작, 저장에 들어가니 나중에 바꾸지 않는다)', 'newPack') || '').trim(); if (!id) return; if (!/^[A-Za-z]\w*$/.test(id) || P.some(p => p.id === id)) return alert('쓸 수 없거나 이미 있는 이름표입니다.');
-      P.push({ id, name: id, desc: '', difficulty: 'mid', entry: '', chapter: chapters, returnTo: 'after', encounters: [], exclude: [] }); touch(true); };
+      P.push({ id, name: id, desc: '', difficulty: 'mid', entry: '', chapter: chapterFiles.indexOf(chFile), returnTo: 'after', encounters: [], exclude: [] }); touch(true); };
     f.replaceChildren(h('h2', {}, '이야기 팩'), h('p', { class: 'hint' }, '새 모험에서 고르는 이야기들(data/storypacks.js). 위에 있을수록 먼저 보인다. 장면은 [장면] 탭에서 그 장 파일을 골라 쓴다.'), btn('＋ 이야기 팩', add, ''), h('p', {}), ...P.map(card));
   }
 
@@ -651,7 +773,7 @@
     const basics = tab === 'ends' || tab === 'shops' ? [] : keys(base).filter(k => !o[k]);
     // 공용 데이터: 여기서 보고, 원하면 이 장에서 고쳐 쓴다
     const facts = (x) => (typeof x === 'string' ? x : [x.desc, x.hint, x.effect, x.alt, x.hp !== undefined && `체력 ${x.hp} · 기력 ${x.en} · 속도 ${x.speed}`, x.price && `값 ${x.price}`, x.dmg && `피해 ${x.dmg}`, x.dur && `내구도 ${x.dur}`].filter(Boolean).join(' · '));
-    const all = Object.assign({}, C.scenes); for (const e in X.encounters) for (const k in X.encounters[e].scenes) all[R.encKey(e, k)] = X.encounters[e].scenes[k];
+    const all = Object.assign({}, ...Object.values(chapters).map(c=>c.scenes)); for (const e in X.encounters) for (const k in X.encounters[e].scenes) all[R.encKey(e, k)] = X.encounters[e].scenes[k];
     const used = (id) => keys(all).filter(k => FLOWUSE(all[k], tab, id));
     const usedRow = (id) => { const u = used(id); return u.length ? h('div', { class: 'row' }, h('span', { class: 'hint' }, '나오는 장면'), u.map(k => btn((R.encOf(k) ? '🎲 ' : '') + all[k].title, () => go(k)))) : null; };
     const baseCard = (id) => h('div', { class: 'card', 'data-id': id }, h('div', { class: 'cardtop' }, h('span', { class: 'thumb small' }, tab === 'items' || tab === 'art' || tab === 'enemies' ? R.artNode(tab === 'enemies' ? base[id].art : base[id].art || id) : ''), h('h3', {}, nameOf(base[id]) || id, h('small', { class: 'hint' }, ' ' + id)), h('span', { class: 'push' }),
@@ -734,7 +856,7 @@
     inp.style.width = '100%';
     const hit = (id) => (!find || (id + JSON.stringify(D.scenes[id])).includes(find)) && pass(id, id, D.scenes[id]);
     const item = (id) => h('button', { class: 'item' + (id === cur ? ' on' : ''), draggable: 'true', ondragstart: (e) => e.dataTransfer.setData('text/scene', id), onclick: () => go(id) }, D.scenes[id].title || id, h('small', {}, id), errs.some(e => e.scene === id) ? h('span', { class: 'err' }, ' ⚠') : '');
-    side.replaceChildren(inp, filterRow(), h('div', { class: 'row' }, btn('＋ 새 장면', () => { const id = freeId(D.scenes, '새장면'); D.scenes[id] = blank(id); const f = D.scenes[cur] && D.scenes[cur].folder; if (f) D.scenes[id].folder = f; go(id); touch(true); }, '')),
+    side.replaceChildren(inp, filterRow(), h('div', { class: 'row' }, btn('＋ 새 장면', () => { const id = freeId(D === C ? R.SCENES : D.scenes, '새장면'); D.scenes[id] = blank(id); const f = D.scenes[cur] && D.scenes[cur].folder; if (f) D.scenes[id].folder = f; go(id); touch(true); }, '')),
       ...folderTree(keys(D.scenes).filter(hit), (id) => D.scenes[id].folder || '', item, 's', (id, f) => { if (f) D.scenes[id].folder = f; else delete D.scenes[id].folder; touch(true); }),
       h('div', { class: 'row' }, rawBtn('chapter', '장 설정 원문 (카드 묶음·가명 …)')),
       h('div', { class: 'sub' }, h('b', {}, '이야기의 시작'), sceneInput(C, 'start', '장면'), h('div', { class: 'row' }, h('label', {}, '시각'), h('input', { type: 'time', value: C.startTime, oninput: (e) => { C.startTime = e.target.value; touch(); } }))));
@@ -751,8 +873,8 @@
     }), ...(sc.choices || []).map(c => h('button', { class: 'go', onclick: () => D.scenes[c.go] && go(c.go) }, c.t || '(빈 선택지)', h('div', { class: 'sys' }, [c.show && '보이는 조건: ' + words(c.show, COND), c.need && '잠금: ' + words(c.need, COND), c.do && words(c.do, EFF)].filter(Boolean).join(' / ')))));
   }
   function drawLists() {
-    const flags = new Set(), trust = new Set();
-    (function walk(o) { if (!o || typeof o !== 'object') return; for (const k in o) { if (k === 'flag') [].concat(o[k]).forEach(x => flags.add(x)); else if (k === 'trust') keys(o[k]).forEach(x => trust.add(x)); else walk(o[k]); } })([C.scenes, X.encounters]);
+    const flags = new Set(editorFlags(project()).keys()), trust = new Set();
+    (function walk(o) { if (!o || typeof o !== 'object') return; for (const k in o) { if (k === 'flag') [].concat(o[k]).forEach(x => flags.add(x)); else if (k === 'trust') keys(o[k]).forEach(x => trust.add(x)); else walk(o[k]); } })([chapters, X.encounters]);
     const dl = (id, list) => { const d = h('datalist', {}); d.id = id; d.append(...list.map(x => h('option', { value: x[0] }, x[1]))); return d; };
     $('lists').replaceChildren(dl('dl-scenes', [...(tab === 'enc' ? [['@back', '원래 가려던 곳으로']] : []), ...keys(D.scenes).map(k => [k, D.scenes[k].title])]), dl('dl-flags', [...flags].map(x => [x, ''])), dl('dl-not', [...[...flags].map(x => [x, '']), ...keys(R.KNOWLEDGE).map(k => [k, R.KNOWLEDGE[k]])]), dl('dl-trust', [...trust].map(x => [x, ''])), dl('dl-folders', [...new Set(keys(C.scenes).map(k => C.scenes[k].folder).filter(Boolean))].map(x => [x, ''])));
   }
@@ -761,8 +883,9 @@
     const y = $('form').scrollTop;
     $('tabs').replaceChildren(...keys(TABS).map(k => h('button', { 'aria-pressed': String(tab === k), onclick: () => { if (k === tab) return; setTab(k); draw(); $('form').scrollTop = 0; } }, TABS[k].t)));
     $('play').hidden = tab !== 'scenes' && tab !== 'enc';
-    if (tab === 'battle') { BATTLETEST.draw($('form'), { h, btn }); drawSide(); drawPeek(); drawTree(); showState(); return; } // [수정 2026-11-26] '전투 시험' 탭: 데이터를 고치지 않는다(dirty 안 됨)
     document.body.classList.toggle('flowing', tab === 'flow');
+    if (tab === 'battle') { BATTLETEST.draw($('form'), { h, btn }); drawSide(); drawPeek(); drawTree(); showState(); return; } // [수정 2026-11-26] '전투 시험' 탭: 데이터를 고치지 않는다(dirty 안 됨)
+
     if (tab === 'scenes' && rawOpen.has('chapter')) drawChapterRaw();
     else if (tab === 'packs') drawPacks();
     else if (tab === 'scenes' || tab === 'enc') drawScene();
@@ -770,7 +893,7 @@
       if (!X.encounters[flowDoc]) flowDoc = '';
       const doc = flowDoc ? X.encounters[flowDoc] : C, open1 = (id) => (flowDoc ? goEnc(flowDoc, id) : go(id));
       const which = h('select', { onchange: (e) => { flowDoc = e.target.value; FLOW.reset(); draw(); } }, [h('option', { value: '' }, '이야기 전체'), ...keys(X.encounters).map(k => h('option', { value: k, selected: k === flowDoc }, '🎲 ' + X.encounters[k].name))]);
-      FLOW.render($('form'), doc, { h, go: open1, entry, enc: goEncTab, which, errs: () => errs.map(e => (flowDoc && e.scene ? { scene: e.scene.startsWith(`enc:${flowDoc}/`) ? e.scene.slice(5 + flowDoc.length) : null, msg: e.msg } : e)), make: (id) => { if (!okId(id)) return alert('장면 이름은 글자로 시작하고 빈칸이 없어야 합니다.'); doc.scenes[id] = { title: id, text: [''], choices: flowDoc ? [{ t: '가던 길을 간다', go: '@back' }] : [] }; dirty = true; sync(); open1(id); } }, flowAt);
+      FLOW.render($('form'), doc, { h, encId:flowDoc, go: open1, entry, enc: goEncTab, which, errs: () => errs.map(e => (flowDoc && e.scene ? { scene: e.scene.startsWith(`enc:${flowDoc}/`) ? e.scene.slice(5 + flowDoc.length) : null, msg: e.msg } : e)), make: (id) => { if (!okId(id)) return alert('장면 이름은 글자로 시작하고 빈칸이 없어야 합니다.'); doc.scenes[id] = { title: id, text: [''], choices: flowDoc ? [{ t: '가던 길을 간다', go: '@back' }] : [] }; touch(); sync(); open1(id); } }, flowAt);
     }
     else drawTable();
     flowAt = null;
@@ -779,24 +902,13 @@
   }
 
   $('save').onclick = () => save();
-  // [수정 2026-11-26] 장 고르기(1장·2장…): 저장하지 않은 것이 있으면 묻는다
-  (async () => {
-    try {
-      const r = await (await fetch('/api/chapters')).json(); chapterFiles = r.files || []; if (!r.files || r.files.length < 2) return;
-      if (!chFile) chFile = r.first;
-      const sel = h('select', { title: '고칠 장', onchange: async (e) => {
-        if (dirty && !confirm('저장하지 않은 내용이 있습니다. 버리고 다른 장을 열까요?')) { e.target.value = chFile; return; }
-        chFile = e.target.value; cur = null; history.replaceState(null, '', '?file=' + encodeURIComponent(chFile)); await open();
-      } }, r.files.map(n => h('option', { value: n, selected: n === chFile }, n.replace(/^chapter(\d+)\.js$/, '$1장') + ` (${n})`)));
-      $('state').before(sel);
-    } catch { /* 고르기 없이 기본 장 */ }
-  })();
-  $('play').onclick = async () => { const w = window.open('', 'textrpg-play'); if (!dirty || await save()) w.location = '/?play=' + encodeURIComponent(curKey()) + '&t=' + Date.now(); else w.close(); };
   addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); } });
   // [추가 2026-11-27] 되돌리기: 글 칸 안에서는 그 칸의 되돌리기를 쓰고, 밖에서는 편집 전체를
-  $('undo').onclick = () => travelTo(hi - 1); $('redo').onclick = () => travelTo(hi + 1);
-  addEventListener('keydown', (e) => { if (!(e.ctrlKey || e.metaKey) || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName)) return; const k = e.key.toLowerCase(); if (k === 'z' && !e.shiftKey) { e.preventDefault(); travelTo(hi - 1); } else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); travelTo(hi + 1); } });
-  addEventListener('beforeunload', (e) => { if (dirty) e.preventDefault(); });
+  $('undo').onclick = () => travelTo(-1); $('redo').onclick = () => travelTo(1);
+  addEventListener('keydown', (e) => { if (!(e.ctrlKey || e.metaKey) || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName)) return; const k = e.key.toLowerCase(); if (k === 'z' && !e.shiftKey) { e.preventDefault(); travelTo(-1); } else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); travelTo(1); } });
+  addEventListener('beforeunload', (e) => { if (pending()) { backup(); e.preventDefault(); e.returnValue = true; } });
+  addEventListener('pagehide', backup);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) backup(); });
   globalThis.EDITOR = { get chapter() { return C; }, get errs() { return errs; }, get encounters() { return X; }, go, goEnc, entry };
   open().catch(e => showState('이야기를 열지 못했습니다: ' + e.message, true));
 })();

@@ -52,10 +52,21 @@
   // 자동 모의실험: 같은 설정으로 n번, 생각하는 손으로 싸운다. 결과 비율과 평균 남은 체력
   R.simBattle = function (cfg, n, ai) {
     return R.withTestMax(cfg, () => {
-      const out = { n, win: 0, lose: 0, fled: 0, talked: 0, gone: 0, hpLeft: 0 };
+      const out = { n, win: 0, lose: 0, fled: 0, talked: 0, gone: 0, hpLeft: 0, moves: 0, consumed: 0, actions: {}, deaths: {}, incomplete: 0 };
       for (let i = 0; i < n; i++) {
         const s = R.startBattleTest(cfg, Math.random); let k = 0;
-        while (s.mode === 'battle' && k++ < 200) act(s, (ai || R.simSmart)(s), Math.random);
+        while (s.mode === 'battle' && k++ < 200) {
+          const id = (ai || R.simSmart)(s);
+          if (!act(s,id,Math.random)) break;
+          out.moves++;
+          if (id.startsWith('item:')) out.consumed++;
+          out.actions[id] = (out.actions[id] || 0) + 1;
+        }
+        if (s.mode === 'battle') { out.incomplete++; continue; }
+        if (s.battle?.result?.kind === 'lose') {
+          const attack = s.battle.result.death === 'exhaust' ? '탈진' : s.battle.log.findLast(l => l.k === 'enemy')?.t || '기타';
+          out.deaths[attack] = (out.deaths[attack] || 0) + 1;
+        }
         const kind = s.battle && s.battle.result ? s.battle.result.kind : 'gone';
         out[kind] = (out[kind] || 0) + 1; if (kind === 'win') out.hpLeft += s.hp;
       }

@@ -89,7 +89,7 @@
       // 아직 없는 장면
       const ghosts = {};
       keys(C.scenes).forEach(id => outs(C.scenes[id]).forEach(e => { if (e.to && !C.scenes[e.to]) ghosts[e.to] = id; }));
-      keys(ghosts).forEach(id => { const n = id === '@back' ? h('div', { class: 'node end' }, h('span', { class: 'ttl' }, '원래 가려던 곳으로')) : h('div', { class: 'node ghost' }, h('button', { class: 'ttl', onclick: () => api.make(id) }, `${id}`, h('small', {}, '아직 없음 — 눌러서 만들기'))); n.style.left = cols.length * (W + GX) + 'px'; n.style.width = W + 'px'; plane.append(n); nodes[id] = n; });
+      keys(ghosts).forEach(id => { const n = ['@back','@pause'].includes(id) ? h('div', { class: 'node end' }, h('span', { class: 'ttl' }, id === '@pause' ? '이야기 잠시 멈춤' : '원래 가려던 곳으로')) : h('div', { class: 'node ghost' }, h('button', { class: 'ttl', onclick: () => api.make(id) }, `${id}`, h('small', {}, '아직 없음 — 눌러서 만들기'))); n.style.left = cols.length * (W + GX) + 'px'; n.style.width = W + 'px'; plane.append(n); nodes[id] = n; });
       if (keys(ghosts).length) cols.push(keys(ghosts));
 
       let maxY = 0;
@@ -134,6 +134,7 @@
       function fit() { const b = wrap.getBoundingClientRect(); view.k = Math.max(0.15, Math.min(1, (b.width - 40) / full.w, (b.height - 40) / full.h)); view.x = (b.width - full.w * view.k) / 2; view.y = (b.height - full.h * view.k) / 2; apply(); }
       function center(id) { const r = rect[id]; if (!r) return; const b = wrap.getBoundingClientRect(); if (view.k < 0.6) view.k = 0.8; view.x = b.width / 2 - (r.x + r.w / 2) * view.k; view.y = b.height / 2 - (r.y + r.h / 2) * view.k; apply(); }
       wrap.addEventListener('wheel', (e) => { if (e.target.closest('.paths')) return; e.preventDefault(); const b = wrap.getBoundingClientRect(); zoom(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX - b.left, e.clientY - b.top); }, { passive: false });
+      flowTools(C,api,nodes,wires,choose,()=>picked,center);
       let drag = null;
       wrap.addEventListener('pointerdown', (e) => { if (e.target.closest('button, .paths')) return; drag = { x: e.clientX - view.x, y: e.clientY - view.y, sx: e.clientX, sy: e.clientY, id: e.pointerId }; });
       wrap.addEventListener('pointermove', (e) => { if (!drag || drag.id !== e.pointerId) return; if (!drag.far && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 4) return; if (!drag.far) { drag.far = true; wrap.setPointerCapture(e.pointerId); wrap.classList.add('drag'); } view.x = e.clientX - drag.x; view.y = e.clientY - drag.y; apply(); });

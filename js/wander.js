@@ -43,6 +43,17 @@
     if ((meta.cleared || {})[P.unlock]) return true;
     const C = R.CHAPTERS[U.chapter]; return !!C && Object.keys(C.ends || {}).some(e => (meta.ends || {})[e]);
   };
+  // [추가 2026-12-13] 이어지는 해금(작가 요청 T-11): 팩을 끝내 새 팩이 처음 열리면, 그 팩을 이번 모험의 켜진 팩에 더한다.
+  //   처음 시작하는 사람은 잠긴 팩을 켤 수조차 없었으므로, 1장을 끝내면 새 모험을 다시 고르지 않아도 2장으로 갈 수 있게.
+  //   이미 열려 있던 팩은 건드리지 않는다 — 일부러 끄고 시작한 것은 그대로.
+  //   before: 이번 결말을 기록하기 전의 meta. 더한 팩 id 목록을 돌려준다(엔딩 화면 안내용).
+  R.adoptUnlocked = function (s, before, meta) {
+    const a = s && s.adv; if (!a || !a.packs) return [];
+    const added = Object.keys(R.STORYPACKS).filter(id => !(id in a.packs) && !R.packUnlocked(id, before) && R.packUnlocked(id, meta));
+    added.forEach(id => { a.packs[id] = 'wait'; });
+    if (added.length) a.opened = (a.opened || []).concat(added.filter(id => !(a.opened || []).includes(id)));
+    return added;
+  };
   // [수정 2026-11-26] 예전 저장 옮기기(R.advFromOld) 없앰 — 버전이 다른 저장은 버린다
   const ng = R.newGame;
   R.newGame = function (o, rnd) { o = o || {}; return ng(Object.assign({}, o, { with: Object.assign({ adv: o.adv || R.storyAdv() }, o.with) }), rnd); };
@@ -95,17 +106,50 @@
     const P = R.STORYPACKS[id];
     s.adv.packs[id] = 'wait'; s.adv.tries[id] = 0; s.adv.cur = null; s.detour = null; s.dayOff = 0;
     s.notes.push({ t: `이야기가 길 저편으로 멀어졌다 — ${P.name}`, k: '' });
-    return R.enter(s, PRE + (P.returnTo || R.WANDER.after));
+    return nextEvent(s, Math.random, 60, false);
   };
-  // 길을 한 걸음 걸을 때(enc.step) 팩을 굴린다
-  // [수정 2026-11-27] 작가: 인카운트를 굴리려고 매번 갈림길이 나오는 게 아쉽다 → 길에서 만난 일이 끝나면(@back) 갈림길 없이 곧장 다음 걸음을 굴린다.
-  // 걸음 하나(s.walk)에 이어 걷기는 R.WANDER.chain 번까지. 그 뒤나 아무 일도 없었을 때만 길 장면(계속 가기·샛길·쉬기)이 나온다.
+  // 이야기 팩을 먼저 확인하고 모든 지형에서 한 사건을 뽑는다.
   const travel = R.travel;
-  let chaining = false;
-  R.travel = function (s, to, enc, rnd) {
-    if (s.adv && !s.adv.cur && enc && enc.step) {
-      if (!chaining) s.walk = { to, enc, left: (R.WANDER && R.WANDER.chain) || 0 }; // 선택지로 내디딘 새 걸음
-      s.adv.steps++; const id = R.rollPack(s, rnd || Math.random); if (id) { s.walk = null; return R.enterPack(s, id); }
+  const road = PRE + 'road', fork = PRE + 'fork';
+  function nextEvent(s, rnd, minutes, allowPack = true) {
+    s.detour = null;
+    s.walk = null;
+    if (minutes) R.apply(s, { time: minutes });
+    if (s.hp <= 0) return R.die(s, 'wounds');
+    s.adv.steps++;
+    const pack = allowPack && R.rollPack(s, rnd);
+    if (pack) return R.enterPack(s, pack);
+    const key = R.rollEncounter(s, { p: 1, force: true, step: true, types: R.WANDER.places }, rnd);
+    if (!key) return enter(s, road);
+    s.detour = road;
+    return R.enter(s, key);
+  }
+  function resume(s, id, rnd) {
+    const dest = id === '@back' ? s.detour || road : id;
+    if (![road, fork, PRE + R.WANDER.after].includes(dest)) return false;
+    s.detour = null;
+    s.walk = null;
+    nextEvent(s, rnd, 60);
+    return true;
+  }
+  // 결과를 확인하는 마지막 선택에 야영을 붙여 별도의 이동 화면을 띄우지 않는다.
+  const choices = R.choices;
+  R.choices = function (s) {
+    const out = choices(s);
+    if (!s.adv || s.adv.cur || !R.encOf(s.scene) || ![road, fork].includes(s.detour) ||
+        R.period(s).name !== '저녁') return out;
+    const exits = out.filter(x => !x.blocked && x.c.go === '@back');
+    if (exits.length === 1) {
+      const c = exits[0].c;
+      const t = c.do || c.need ? c.t + ' → 야영한다' : '길에서 비켜나 야영한다';
+      out.push({ i: 901, c: { ...c, t, go: PRE + 'camp' }, blocked: null, hide: false });
+    }
+    return out;
+  };
+  R.travel = function (s, to, enc, rnd = Math.random) {
+    if (s.adv && !s.adv.cur) {
+      if (enc && enc.step) return nextEvent(s, rnd, 0);
+      if (!enc && resume(s, to, rnd)) return;
     }
     return travel(s, to, enc, rnd);
   };
@@ -155,14 +199,9 @@
   // 돌아갈 곳(detour)을 잃은 채 '@back' 을 만나면: 길 위라면 길로, 팩 안이라면 원래대로(1장 첫 장면)
   const enter = R.enter;
   R.enter = (s, id) => {
-    if (id === '@back' && s.walk && s.adv && !s.adv.cur && s.walk.left > 0 && s.detour === s.walk.to) { // 이어 걷기
-      const w = s.walk; w.left--; s.detour = null;
-      R.apply(s, { time: 60 }); // 한 시간쯤 더 걷는다
-      chaining = true;
-      try { return R.travel(s, w.to, w.enc, Math.random); } finally { chaining = false; }
-    }
-    if (!R.encOf(id)) s.walk = null; // 길 장면 등 다른 곳에 닿으면 걸음이 끝난다
-    const r = enter(s, id === '@back' && s.adv && !s.adv.cur && !s.detour && R.WANDER ? PRE + R.WANDER.hub : id);
+    if (id === PRE + 'camp') s.detour = null;
+    if (s.adv && !s.adv.cur && resume(s, id, Math.random)) return;
+    const r = enter(s, id);
     if (s.adv && s.adv.cur && s.mode === 'end') s.adv.packs[s.adv.cur] = 'done'; // 결말에 닿으면 마친 것으로(길로 돌아가는 건 R.leavePack)
     return r;
   };

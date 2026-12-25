@@ -52,7 +52,15 @@
     // [수정 2026-11-25] enc.force: 쉬는 횟수(ENC_GAP)를 무시하고 반드시 굴린다(여정처럼 연달아 인카운트가 필요한 길)
     if (s.encWait > 0 && !enc.force) { s.encWait--; return null; }
     if (rnd() >= enc.p) return null;
-    const pool = R.encPool(s, enc.types);
+    let pool = R.encPool(s, enc.types);
+    // 이번 선택으로 열린 후속 장면은 다른 사건과 섞되, 한 번 본 뒤에는 우선권을 없앤다.
+    if (enc.step && s.adv && !s.adv.cur) {
+      const linked = pool.filter(id => {
+        const e = R.ENCOUNTERS[id];
+        return e.followUp && e.scenes[e.start].choices.some(c => c.go === e.followUp && R.ok(s, c.show));
+      });
+      if (linked.length && rnd() < 0.4) pool = linked;
+    }
     if (!pool.length) return null;
     // luck: 'good' | 'bad' — 축복받으면 좋은 일이, 저주받으면 나쁜 일이 더 자주
     const wt = (x) => { const E = R.ENCOUNTERS[x], l = E.luck === 'good' ? R.lv(s, 'blessed') - R.lv(s, 'cursed') : E.luck === 'bad' ? R.lv(s, 'cursed') - R.lv(s, 'blessed') : 0; return (E.weight || 1) * (l >= 0 ? 1 + l : 1 / (1 - l)); };

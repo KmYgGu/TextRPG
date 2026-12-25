@@ -6,6 +6,7 @@
   const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
   const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 저장 공간이 없으면 이번 창에서만 */ } };
   const blankGear = () => ({ id: '', dur: 0, affix: '', curse: '' });
+  const comparisons = [];
   let cfg = null, simN = 300, simOut = null, presetName = '';
 
   function fresh() {
@@ -103,15 +104,27 @@
       const p = problems().filter(x => !x.includes('맞춰집니다')); if (p.length) return alert(p.join('\n'));
       const n = Math.max(1, Math.min(5000, Number(simN) || 300));
       try { simOut = Object.assign(R.simBattle(toRun(), n), { enemy: cfg.enemy }); } catch (e) { simOut = { err: e.message }; }
+      if (!simOut.err) {
+        const label = ['weapon','armor'].map(k=>R.ITEMS[cfg[k].id]?.name||'없음').join(' / ');
+        comparisons.unshift({label, enemy:cfg.enemy, n, win:simOut.win, hp:simOut.hpLeft});
+        if (comparisons.length > 12) comparisons.pop();
+      }
       redraw();
     };
     const pct = (k) => Math.round(100 * (simOut[k] || 0) / simOut.n) + '%';
+    const rank = obj => Object.entries(obj).sort((a,b)=>b[1]-a[1]).map(([k,n])=>k+' × '+n).join(' · ') || '없음';
     const run = card('시험하기',
       h('div', { class: 'row bt-row' }, btn('⚔ 전투 시작 (새 창)', start, 'main bt-big')),
       h('p', { class: 'hint' }, '게임 화면이 새 창으로 열리고, 게임과 똑같은 단추·전투 기록으로 직접 싸운다. 끝나면 결과(승리·패배·도망, 얻은 것, 경험, 남은 체력)와 [같은 설정으로 다시]·[설정 바꾸기] 단추가 나온다. 게임 저장은 건드리지 않는다.'),
       h('div', { class: 'row bt-row' }, h('label', { class: 'bt-num' }, '자동 횟수', h('input', { type: 'number', min: 1, max: 5000, step: 50, value: simN, oninput: (e) => { simN = e.target.value; } })), btn('🎲 자동으로 여러 번', sim, 'bt-btn bt-big')),
       simOut && (simOut.err ? h('p', { class: 'bad' }, '모의실험 오류: ' + simOut.err)
         : h('p', { class: 'bt-out' }, `${(R.ENEMIES[simOut.enemy] || {}).name} 상대로 ${simOut.n}번 — 승리 ${pct('win')} · 패배(죽음) ${pct('lose')} · 도망 ${pct('fled')}${simOut.talked ? ' · 회유 ' + pct('talked') : ''}${simOut.gone ? ' · 상대가 달아남 ' + pct('gone') : ''} · 이겼을 때 남은 체력 평균 ${simOut.hpLeft.toFixed(1)}`)),
+      simOut && !simOut.err ? h('div', {class:'bt-out'},
+        h('p',{},'한 전투당 내 행동 '+(simOut.moves/simOut.n).toFixed(1)+'회 · 소모품 '+(simOut.consumed/simOut.n).toFixed(2)+'개 · 미완 '+simOut.incomplete+'회'),
+        h('p',{},'행동 빈도 · '+rank(simOut.actions)),h('p',{},'사망 직전 공격 · '+rank(simOut.deaths))) : null,
+      comparisons.length ? h('details',{},h('summary',{},'최근 시험 비교 · 무기 / 방어구'),
+        h('p',{class:'hint'},'같은 적의 최근 결과입니다. 장비 외 특성과 소지품 등도 결과에 영향을 줍니다.'),
+        ...comparisons.filter(x=>x.enemy===cfg.enemy).map(x=>h('p',{},x.label+' · '+x.n+'회 · 승률 '+(100*x.win/x.n).toFixed(1)+'% · 승리 시 체력 '+x.hp.toFixed(1)))) : null,
       h('p', { class: 'hint' }, '자동은 tools/check.js 모의실험의 "생각하는 손"(위험하면 치료, 준비 동작엔 방어, 가장 센 공격)으로 싸운다. 편집기에서 아직 저장하지 않은 적 수정도 자동에는 반영되지만, 새 창 전투는 저장된 파일 기준이다.'),
       ...problems().map(x => h('p', { class: 'bad' }, x)));
 
