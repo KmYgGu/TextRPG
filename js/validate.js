@@ -91,7 +91,9 @@
       for (const v of Object.values(p.chance || {})) if (!Number.isFinite(v) || v < 0 || v > 1) E('팩 ' + id + '의 확률 범위 오류');
     }
     for (const [i, c] of (R.CHAPTERS || []).entries()) has(c.scenes, c.start, (i + 1) + '장 시작 장면');
-    const seen = new Set(), stack = [R.START_SCENE, ...(R.WANDER ? ['wander:' + R.WANDER.start, 'wander:' + R.WANDER.after] : []), /* [수정 2026-11-26] 모험의 길(시작·팩을 마친 뒤)도 뿌리 */ ...Object.keys(R.ENCOUNTERS).map(id => R.encKey(id, R.ENCOUNTERS[id].start)), ...Object.values(R.STORYPACKS || {}).map(P => P.entry) /* [수정 2026-11-26] 이야기 팩의 첫 장면도 뿌리 */];
+    const seen = new Set(), stack = [R.START_SCENE, ...(R.WANDER ? ['wander:homecoming', 'wander:' + R.WANDER.start, 'wander:' + R.WANDER.after] : []), /* [수정 2026-11-26] 모험의 길(시작·팩을 마친 뒤)도 뿌리 */ ...Object.keys(R.ENCOUNTERS).map(id => R.encKey(id, R.ENCOUNTERS[id].start)), ...Object.values(R.STORYPACKS || {}).map(P => P.entry) /* [수정 2026-11-26] 이야기 팩의 첫 장면도 뿌리 */];
+    // 새 모험에서는 쓰지 않지만 기존 저장에서 이어갈 수 있는 장면도 검사한다.
+    for (const id in R.SCENES) if (R.SCENES[id].legacyEntry) stack.push(id);
     while (stack.length) { const id = stack.pop(); if (seen.has(id) || !links[id]) continue; seen.add(id); stack.push(...links[id]); }
     for (const id in R.SCENES) if (!seen.has(id)) { at = id; E('어디에서도 올 수 없는 장면'); }
     for (const id in R.DECKS) { at = null; const D = R.DECKS[id]; (D.cards || []).forEach(c => has(R.SCENES, c, `장면(카드 묶음 ${id})`)); if (!(D.n > 0) || D.n > (D.cards || []).length) E(`카드 묶음 ${id}: 나눌 장 수가 맞지 않음`); } // [수정 2026-11-26]

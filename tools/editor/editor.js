@@ -719,7 +719,7 @@
           N('내구도', () => x, 'dur'), N('가지면 늘어나는 칸', () => x, 'slots')];
       },
       // [추가 2026-11-28] 무기가 주는 기술(여럿). 근접 기술을 고르지 않으면 속성대로 센 공격 하나가 저절로 붙는다(R.ART_BY). 마법을 고르면 마법 무기
-      extra: (x) => (x.equip !== 'weapon' ? [] : [h('div', { class: 'row' }, h('label', {}, '무기의 기술'), ...keys(R.SKILLS).map(k => { const on = (x.skills || []).includes(k), K = R.SKILLS[k]; return h('button', { type: 'button', class: 'mini toggle' + (on ? ' on' : ''), 'aria-pressed': String(on), title: K.type === 'magic' ? '마법: 마력과 내구도를 쓴다' : '근접: 기력과 내구도를 쓴다', onclick: () => { const v = on ? x.skills.filter(y => y !== k) : (x.skills || []).concat(k); if (v.length) x.skills = v; else delete x.skills; touch(true); } }, (K.type === 'magic' ? '✦ ' : '') + K.name); }))])
+      extra: (x) => (x.equip !== 'weapon' ? [] : [h('div', { class: 'row' }, h('label', {}, '무기의 기술'), ...keys(R.SKILLS).map(k => { const on = (x.skills || []).includes(k), K = R.SKILLS[k]; return h('button', { type: 'button', class: 'mini toggle' + (on ? ' on' : ''), 'aria-pressed': String(on), title: K.type === 'magic' ? '마법: 마력만 쓴다' : '근접: 기력과 내구도를 쓴다', onclick: () => { const v = on ? x.skills.filter(y => y !== k) : (x.skills || []).concat(k); if (v.length) x.skills = v; else delete x.skills; touch(true); } }, (K.type === 'magic' ? '✦ ' : '') + K.name); }))])
     },
     shops: {
       t: '상인', help: '파는 값은 아이템의 값(구입가)이다. 남은 수를 비우면 끝없이 판다. 돈과 형편 변화는 플레이어에게 보이지 않는다.', base: '상인', make: () => ({ name: '', kind: 'peddler', money: 2, stock: {} }),

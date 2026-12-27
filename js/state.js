@@ -70,6 +70,7 @@
     know: (s, v) => [].concat(v).some(f => !s.know[f]) && '아는 것이 없음',
     period: (s, v) => ![].concat(v).includes(R.period(s).name) && [].concat(v).join('·') + '에만 가능',
     between: (s, v) => !R.between(s, v[0], v[1]) && '지금은 때가 아님',
+    timeLeftAtMost: (s, v) => (s.adv?.seriesDeadline == null || s.adv.seriesDeadline - s.time > v) && '아직 때가 아님',
     trust: (s, v) => Object.keys(v).some(w => (s.trust[w] || 0) < v[w]) && '신뢰 부족',
     // [수정 2026-11-26] food: 식량(tag 'food') 아무것이나 v개 이상 — 빵만이 아니라 먹을 것이면 다 되게(작가 요청)
     food: (s, v) => R.foodCount(s) < v && `먹을 것${v > 1 ? ' ' + v + '개' : ''} 필요`,

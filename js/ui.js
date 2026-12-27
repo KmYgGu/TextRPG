@@ -194,7 +194,7 @@
     fillChoices = s.mode === 'dead' ? (bar) => bar.append(
       button('직전 갈림길에서 다시', R.SCENES[s.checkpoint.scene].title, () => { s = R.retry(s); seen = 0; commit(); }))
       // [수정 2026-11-26] 죽음·결말 화면의 [처음으로] 뺌(작가: 첫 화면은 새 모험 말고는 의미가 없다. 도감은 위 상태 줄에서 연다). 결말에 이어 갈 팩이 없으면 [새 모험]
-      : s.mode === 'end' ? (bar) => { if (s.adv && (s.adv.cur || Object.values(s.adv.packs || {}).includes('wait'))) bar.append(button(R.nextPacks(s).length ? '다음 이야기로' : '다시 길로', '이 이야기를 마치고 모험을 이어 간다', () => { if (s.adv.cur) R.leavePack(s); else { s.mode = 'scene'; s.end = null; R.enter(s, 'wander:' + R.WANDER.after); } commit(); })); else bar.append(button('새 모험', '새 특성·무기로, 이야기 팩을 다시 골라 떠난다', packChooser)); } : sceneChoices; // [수정 2026-12-13] 팩 밖에서 끝난 결말이라도 기다리는 팩(새로 더해진 팩 포함)이 있으면 [다시 길로]
+      : s.mode === 'end' ? (bar) => { if (s.adv && (s.adv.cur || Object.values(s.adv.packs || {}).includes('wait'))) bar.append(button(R.nextPacks(s).length ? '다음 이야기로' : R.STORYPACKS[s.adv.cur]?.overnight ? '눈을 뜬다' : '다시 길로', '이 이야기를 마치고 모험을 이어 간다', () => { if (s.adv.cur) R.leavePack(s); else { s.mode = 'scene'; s.end = null; R.enter(s, 'wander:' + R.WANDER.after); } commit(); })); else bar.append(button('새 모험', '새 특성·무기로, 이야기 팩을 다시 골라 떠난다', packChooser)); } : sceneChoices; // [수정 2026-12-13] 팩 밖에서 끝난 결말이라도 기다리는 팩(새로 더해진 팩 포함)이 있으면 [다시 길로]
     // [수정 2026-11-26] 모험: 죽음 화면에 판 요약과 '새 모험'. 길 위의 요약 줄·[처음으로]는 뺐다(작가 요청 — 새로 하려면 설정의 [모험을 처음부터])
     if (s.adv && s.mode === 'dead') {
       const base = fillChoices, line = R.runSummary(s);
@@ -444,7 +444,7 @@
     renderStatus();
     const cards = R.storyCards(meta);
     const on = new Set(cards.filter(c => c.available.length && (conf.series
-      ? conf.series.includes(c.id) : !conf.packs || c.ids.some(id => conf.packs.includes(id)))).map(c => c.id));
+      ? conf.series.includes(c.id) : (!conf.packs ? !R.STORYPACKS[c.ids[0]].optIn : c.ids.some(id => conf.packs.includes(id))))).map(c => c.id));
     const main = $('main'), grid = el('div', 'story-grid');
     const header = el('section', 'story-header', '<h2>새 모험</h2><p>함께할 이야기를 고르세요. 여러 개를 선택할 수 있어요.</p>');
     const count = el('span', 'story-count');

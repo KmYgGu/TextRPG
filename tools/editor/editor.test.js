@@ -57,7 +57,7 @@ test('복사본에서 여러 장 검사, 충돌, 복원 자료와 팩 저장을 
 
 test('선택에 따른 도입은 다음 장면에서 한 번 표시된다',()=>{
   const verify=require('./verify'), {load}=require('./server');
-  const files=['chapter1.js','chapter2.js','chapter3.js'];
+  const files=fs.readdirSync(path.resolve(__dirname,'../../data')).filter(f=>/^chapter[0-9]+[.]js$/.test(f)).sort((a,b)=>a.localeCompare(b,'en',{numeric:true}));
   const p=load();
   p.chapters=Object.fromEntries(files.map(f=>[f,load(path.resolve(__dirname,'../../data',f)).chapter]));
   assert.deepEqual(verify(p),[]);

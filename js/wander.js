@@ -130,8 +130,46 @@
       return a.packs[k] === 'wait' && (!prev || prev === a.cur || !a.packs[prev] || a.packs[prev] === 'done');
     });
   };
+  // 하룻밤 연작에서는 기억과 경과 시간만 별도로 보관한다.
+  const memoryFields = ['know', 'forgot', 'recorded', 'memSeq'];
+  function switchMemory(s, key) {
+    const a = s.adv, banks = a.memories ||= {};
+    banks[a.memoryKey || 'home'] = Object.fromEntries(memoryFields.map(k => [k, s[k]]));
+    Object.assign(s, banks[key] || { know: {}, forgot: {}, recorded: {}, memSeq: 0 });
+    delete banks[key];
+    a.memoryKey = key;
+  }
+  function returnMorning(s) {
+    const a = s.adv;
+    switchMemory(s, 'home');
+    s.time = a.outsideTime;
+    delete a.outsideTime;
+    delete a.seriesDeadline;
+    if (s.time % 1440 >= 360) s.time += 1440 - s.time % 1440;
+    R.passTo(s, '06:00');
+    s.sleptAt = s.time;
+    s.hp = R.maxOf(s, 'hp'); s.en = R.maxOf(s, 'en');
+    s.dayOff = 0; s.detour = null; s.battle = null; s.death = null; s.end = null;
+    s.mode = 'scene'; a.cur = null;
+    R.enter(s, PRE + 'homecoming');
+  }
+  const die = R.die;
+  R.die = function (s, id) {
+    const a = s.adv, pack = R.STORYPACKS[a?.cur];
+    if (!pack?.overnight || a.outsideTime == null) return die(s, id);
+    for (const key of Object.keys(a.packs)) {
+      if (R.STORYPACKS[key]?.series === pack.series && a.packs[key] !== 'done') a.packs[key] = 'lost';
+    }
+    s.notes.push({ t: '눈앞이 캄캄해졌다.', k: 'bad' });
+    returnMorning(s);
+  };
   R.enterPack = function (s, id) {
     const P = R.STORYPACKS[id];
+    if (P.overnight && s.adv.outsideTime == null) {
+      s.adv.outsideTime = s.time;
+      if (Number.isFinite(P.deadlineMinutes)) s.adv.seriesDeadline = s.time + P.deadlineMinutes;
+      switchMemory(s, 'series:' + seriesId(P));
+    }
     s.adv.packs[id] = 'in'; s.adv.cur = id; s.detour = null;
     if (P.entryTimeTo) R.passTo(s, P.entryTimeTo);
     s.dayOff = R.dayOf(s) - 1; // 팩 안의 '그날 몇 시'(timed)는 들어간 날을 1일째로 센다
@@ -147,6 +185,11 @@
     if (endId) s.flags[`end_${id}_${endId}`] = true; // [수정 2026-11-26] 어느 결말로 마쳤는지(다음 팩이 읽는다. 예: end_village_castle)
     s.notes.push({ t: `이야기를 마쳤다 — ${P.name}`, k: 'good' });
     // [수정 2026-11-26] follows: 이 결말에서 바로 이어지는 팩이 켜져 있으면 길을 거치지 않고 곧장 들어간다(1장 '성으로 가는 길' → 2장)
+    if (P.overnight && s.adv.outsideTime != null &&
+        !(next && R.STORYPACKS[next].overnight && R.STORYPACKS[next].series === P.series)) {
+      returnMorning(s);
+      return true;
+    }
     if (next) { R.enterPack(s, next); return true; }
     if (!P.returnTo || P.returnTo === R.WANDER.after) nextEvent(s, rnd, 60);
     else R.enter(s, PRE + P.returnTo);
@@ -207,6 +250,8 @@
   };
   // 인카운트: 팩 전용 인카운트는 그 팩 안에 있을 때만. 팩 안에서는 그 팩의 exclude 를 뺀다.
   R.encAllowed = function (s, id) {
+    const current = R.STORYPACKS[s.adv.cur];
+    if (current?.overnight && !current.encounters?.includes(id)) return false;
     for (const k in R.STORYPACKS) {
       const P = R.STORYPACKS[k];
       if ((P.encounters || []).includes(id) && s.adv.cur !== k) return false;
@@ -258,7 +303,7 @@
     return r;
   };
   // 판 요약: 날짜 · 넘긴 만남 · 경험 · 성장 · 돈 · 팩 상태
-  const STATE = { wait: '기다리는 중', in: '진행 중', done: '마침' };
+  const STATE = { lost: '중단', wait: '기다리는 중', in: '진행 중', done: '마침' };
   R.runSummary = function (s) {
     const a = s.adv || blankAdv({});
     const done = Math.max(0, (a.encs || 0) - (s.mode === 'dead' && R.encOf(s.scene) ? 1 : 0));

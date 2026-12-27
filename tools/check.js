@@ -1,6 +1,6 @@
 // node tools/check.js — 데이터 검사 + 전투 모의실험 + 무작위 완주
 const path = require('path'), assert = require('assert');
-['js/rules.js', 'js/time.js', 'data/art.js', 'data/common.js', 'data/gear.js', 'js/shop.js', 'js/chapter.js', 'js/encounter.js', 'data/encounters.js', 'data/chapter1.js', 'data/chapter2.js', 'data/chapter3.js', 'js/inventory.js', 'js/gear.js', 'js/traits.js', 'js/state.js', 'js/battle.js', 'js/reach.js', 'js/validate.js', 'js/codex.js', 'data/origins.js', 'js/text-fx.js', 'js/sim.js', 'js/wander.js', 'data/wander.js', 'data/storypacks.js', 'js/companion.js', 'data/companions.js'].forEach(f => require(path.join(__dirname, '..', f)));
+['js/rules.js', 'js/time.js', 'data/art.js', 'data/common.js', 'data/gear.js', 'js/shop.js', 'js/chapter.js', 'js/encounter.js', 'data/encounters.js', 'data/chapter1.js', 'data/chapter2.js', 'data/chapter3.js', 'data/chapter4.js', 'data/chapter5.js', 'js/inventory.js', 'js/gear.js', 'js/traits.js', 'js/state.js', 'js/battle.js', 'js/reach.js', 'js/validate.js', 'js/codex.js', 'data/origins.js', 'js/text-fx.js', 'js/sim.js', 'js/wander.js', 'data/wander.js', 'data/storypacks.js', 'js/companion.js', 'data/companions.js'].forEach(f => require(path.join(__dirname, '..', f)));
 const R = globalThis.RPG, errs = [], E = (m) => errs.push(m);
 
 // ── 데이터 검사 ──
@@ -242,6 +242,130 @@ const NG = (k) => { const p = PRE[k]; return p ? R.newGame({ weapon: p.weapon, t
   }
 }
 
+// 하룻밤 연작의 기억, 저장, 결말 및 강제 이탈
+{
+  const start = () => {
+    const s = R.newAdventure({ packs: ['lastPlatform'], traits: {}, weapon: 'club' }, () => 0.8);
+    R.learn(s, 'raid');
+    R.enterPack(s, 'lastPlatform');
+    assert(!s.know.raid && !R.encPool(s, ['road']).length);
+    return s;
+  };
+  const go = (s, target) => {
+    const x = R.choices(s).find(x => x.c.go === target);
+    assert(x && R.choose(s, x.i, () => 0.6), target);
+  };
+  const a = start();
+  go(a, 'nt_sign'); go(a, 'nt_list');
+  const b = R.migrate(R.copy(a));
+  go(b, 'nt_report'); go(b, 'nt_trust'); go(b, 'nt_rest');
+  assert.strictEqual(b.end, 'ntTogether');
+  R.leavePack(b);
+  assert(b.know.raid && !b.know.ntCode && R.count(b, 'ntSeal') === 1);
+  assert.strictEqual(b.time, R.clock('06:00', 2));
+  assert.strictEqual(b.adv.packs.lastPlatform, 'done');
+  const c = start();
+  go(c, 'nt_car'); go(c, 'nt_depart');
+  assert.strictEqual(c.end, 'ntLeft');
+  const d = start();
+  go(d, 'nt_desk'); go(d, 'nt_lunch'); go(d, 'nt_list'); go(d, 'nt_answer');
+  d.hp = 1;
+  assert(R.choose(d, 2, () => 0.99));
+  assert.strictEqual(d.scene, 'wander:homecoming');
+  assert(d.hp === R.maxOf(d, 'hp') && d.en === R.maxOf(d, 'en') && R.count(d, 'ntMeal') === 1);
+  assert(d.know.raid && d.adv.packs.lastPlatform === 'lost' && !R.rollPack(d, () => 0));
+  assert.strictEqual(R.retry(d).scene, 'wander:homecoming');
+  const e = R.newSeriesAdventure(['nightTransit'], {}, () => 0.1);
+  assert.strictEqual(e.scene, 'nt_start');
+  go(e, 'nt_sign'); go(e, 'nt_answer'); go(e, 'nt_report'); go(e, 'nt_trust'); go(e, 'nt_seat');
+  assert.strictEqual(e.end, 'ntTicket');
+}
+
+// B1: 독립 시작, 장면 갈림, 숨은 시간·의심, 이탈과 장비 보존.
+{
+  const start = (traits = {}) => R.newAdventure({ packs: ['superSaiyan1'], traits, weapon: 'club' }, () => 0.1);
+  const go = (s, target, roll = 0.6) => {
+    const x = R.choices(s).find(x => !x.blocked && (x.c.go === target || x.c.chance?.win === target || x.c.chance?.lose === target));
+    assert(x && R.choose(s, x.i, () => roll), target);
+  };
+  const a = start();
+  assert.strictEqual(a.scene, 'b1_start');
+  assert.strictEqual(a.adv.seriesDeadline - a.time, 720);
+  const escape = (s) => { go(s, 'b1_dockCheck'); go(s, 'b1_launchCheck'); go(s, 'b1_earthCheck'); };
+  escape(a);
+  assert.strictEqual(a.scene, 'b1_earth');
+  assert(a.know.b1South && !a.know.b1Broly);
+  go(a, 'b1_meal'); go(a, 'b1_prince'); go(a, 'b1_arrival'); go(a, 'b1_ship'); go(a, 'b1_cargo'); go(a, 'b1_land');
+  assert(R.count(a, 'b1Ration') === 1 && a.know.b1Vegeta);
+  go(a, 'b1_palace'); go(a, 'b1_crack'); go(a, 'b1_warningFriends'); go(a, 'b1_zEnd');
+  assert.strictEqual(a.end, 'b1Z');
+  R.leavePack(a); assert.strictEqual(a.scene, 'wander:homecoming');
+  assert(R.count(a, 'b1Ration') === 1 && !a.know.b1Vegeta && a.adv.seriesDeadline == null);
+  const b = start(); escape(b); go(b, 'b1_meal'); go(b, 'b1_prince'); go(b, 'b1_arrival'); go(b, 'b1_offer'); go(b, 'b1_ship'); go(b, 'b1_cargo'); go(b, 'b1_land');
+  b.trust.b1Suspicion = 3; go(b, 'b1_palace'); assert.strictEqual(b.scene, 'b1_suspicious');
+  go(b, 'b1_audience'); go(b, 'b1_allegiance'); go(b, 'b1_allyEnd'); assert.strictEqual(b.end, 'b1AllyEnd');
+  const c = start(); c.time += 181; R.enter(c, 'b1_palace'); assert.strictEqual(c.scene, 'b1_late');
+  const d = start(); R.die(d, 'wounds'); assert(d.adv.packs.superSaiyan1 === 'lost' && d.scene === 'wander:homecoming' && d.hp === R.maxOf(d, 'hp'));
+  const e = start();
+  const pick = (s, i) => assert(R.choose(s, i, () => 0.6));
+  pick(e, 1); pick(e, 0); pick(e, 0);
+  assert.strictEqual(e.scene, 'b1_earth'); // 17분
+  assert(e.know.b1EscapeRecord);
+  const late = start(); pick(late, 0); pick(late, 1); pick(late, 1);
+  assert.strictEqual(late.end, 'b1EscapeFailed'); // 정확히 18분
+  assert.strictEqual(late.mode, 'end');
+  assert(R.leavePack(late, () => 0));
+  assert.strictEqual(late.scene, 'wander:homecoming');
+  assert.strictEqual(R.rollPack(late, () => 0), null);
+  const f = start({ strength: 5, agility: 4 }); R.enter(f, 'b1_crack'); go(f, 'b1_stopEnd', 0); assert.strictEqual(f.end, 'b1Stop');
+  const g = start(); R.enter(g, 'b1_retreat'); go(g, 'b1_waitEnd'); assert.strictEqual(g.end, 'b1Wait');
+  const h = start(); R.enter(h, 'b1_retreat'); go(h, 'b1_safe'); assert.strictEqual(h.end, 'b1Safe');
+  const j = start(); R.apply(j, { item: { b1Pass: 1 } }); R.enter(j, 'b1_evacuation'); go(j, 'b1_rescueEnd'); assert.strictEqual(j.end, 'b1Rescue');
+  R.leavePack(j); assert(R.count(j, 'b1Pass') === 1);
+  assert.deepStrictEqual(R.packLinks('village', 'road'), ['superSaiyan1']);
+  assert.deepStrictEqual(R.packLinks('village', 'castle'), ['aimlessRoad']);
+  assert.deepStrictEqual(R.packLinks('aimlessRoad', 'gateTwo'), ['castleDoor']);
+  assert(!R.newSeriesAdventure(['blackCastle'], {}).adv.packs.superSaiyan1);
+
+  // 실제 팩을 켠 상태에서 허용된 결말과 같은 연작의 직결 결말을 확인한다.
+  const journey = (packs) => R.newAdventure({ packs, traits: {}, weapon: 'club' }, () => 0.99);
+  const finish = (s, end) => {
+    const pack = R.STORYPACKS[s.adv.cur];
+    R.enter(s, Object.keys(R.CHAPTERS[pack.chapter].scenes).find(key => R.SCENES[key].end === end));
+    assert(R.leavePack(s, () => 0));
+  };
+  const linked = journey(['village', 'superSaiyan1']);
+  R.learn(linked, 'raid');
+  R.enterPack(linked, 'village'); finish(linked, 'road');
+  assert.strictEqual(linked.scene, 'b1_start');
+  assert(!linked.know.raid);
+  R.learn(linked, 'b1Vegeta'); R.give(linked, 'b1Pass', 1);
+  linked.hp = 1; linked.en = 0;
+  const loaded = R.migrate(JSON.parse(JSON.stringify(linked)));
+  assert.strictEqual(loaded.scene, 'b1_start');
+  assert.strictEqual(loaded.adv.seriesDeadline, linked.adv.seriesDeadline);
+  assert(loaded.know.b1Vegeta && !loaded.know.raid);
+  R.die(loaded, 'wounds');
+  assert.strictEqual(loaded.scene, 'wander:homecoming');
+  assert.strictEqual(loaded.adv.packs.superSaiyan1, 'lost');
+  assert.strictEqual(loaded.hp, R.maxOf(loaded, 'hp'));
+  assert.strictEqual(loaded.en, R.maxOf(loaded, 'en'));
+  assert(loaded.know.raid && !loaded.know.b1Vegeta);
+  assert.strictEqual(R.count(loaded, 'b1Pass'), 1);
+  assert.strictEqual(R.rollPack(loaded, () => 0), null);
+
+  const direct = journey(['village', 'aimlessRoad', 'castleDoor', 'superSaiyan1']);
+  R.enterPack(direct, 'village'); finish(direct, 'castle');
+  assert.strictEqual(direct.adv.cur, 'aimlessRoad');
+  finish(direct, 'gateTwo');
+  assert.strictEqual(direct.adv.cur, 'castleDoor');
+  assert.strictEqual(direct.adv.packs.superSaiyan1, 'wait');
+
+  const disabled = journey(['village']);
+  R.enterPack(disabled, 'village'); finish(disabled, 'road');
+  assert.strictEqual(disabled.adv.cur, null);
+}
+
 // ── 전투 규칙 ──
 const start = (bg, enemy, rnd) => { const s = NG(bg); R.startBattle(s, { enemy, win: 'nightWin', fled: 'endForest', talked: 'nightTalked', gone: 'nightTalked' }, rnd || (() => 0)); return s; };
 { // 빠른 쪽이 먼저, 느린 상대에게는 연달아
@@ -252,6 +376,19 @@ const start = (bg, enemy, rnd) => { const s = NG(bg); R.startBattle(s, { enemy, 
   assert(!R.playerActions(s).some(a => a.id === 'fist')); assert(R.playerActions(s).some(a => a.id === 'flee'));
   R.act(s, 'weapon', () => 0.99); assert.strictEqual(s.bag.length, 0); assert.strictEqual(R.equipped(s, 'weapon'), null);
   assert(R.playerActions(s).some(a => a.id === 'fist') && R.playerActions(s).some(a => a.id === 'flee'));
+}
+{ // 마법은 기력으로 피해를 주고, 내구도 1인 지팡이도 부러뜨리지 않는다
+  const s = R.newGame({ traits: {}, weapon: 'staff' });
+  R.startBattle(s, { enemy: 'hagen', win: 'nightWin' }, () => 0);
+  const w = R.equipped(s, 'weapon'); w.dur = 1;
+  s.battle.eT = s.battle.pT + 100;
+  const en = s.en, hp = s.battle.hp;
+  assert(!R.playerActions(s).find(a => a.id === 'skill:ember').info.includes('내구도'));
+  assert(R.playerActions(s).find(a => a.id === 'skill:smash').info.includes('내구도'));
+  assert(R.act(s, 'skill:ember', () => 0.99));
+  assert.strictEqual(s.en, en - R.SKILLS.ember.en);
+  assert.strictEqual(s.battle.hp, hp - R.SKILLS.ember.dmg);
+  assert.strictEqual(R.equipped(s, 'weapon').dur, 1);
 }
 { // 기력 없는 맨손은 체력을 깎고, 체력 1이면 죽는다
   const s = start('soldier', 'hagen'); s.bag = []; s.en = 0; s.hp = 1; R.act(s, 'fist', () => 0); assert.strictEqual(s.death, 'exhaust');

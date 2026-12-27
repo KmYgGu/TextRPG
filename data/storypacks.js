@@ -88,3 +88,26 @@ RPG.addStoryPack({
   encounters: [],
   exclude: []
 });
+
+// 독립적으로 플레이할 수 있는 창작 서장. 연작 본편과 분리한다.
+RPG.addStoryPack({
+  id: 'lastPlatform', series: 'nightTransit', optIn: true, name: '막차는 두 번 선다',
+  seriesName: '막차는 두 번 선다', cover: 'dawnRoad',
+  desc: '창작 서장 · 궤도역의 마지막 열차. 빈 화물칸에서 누군가 문을 두드린다.',
+  difficulty: 'early', opening: 0.2, chance: { base: 0.2, ramp: 0.15, max: 1 },
+  entry: 'nt_start', chapter: 3, overnight: true, returnTo: 'after',
+  encounters: [], exclude: []
+});
+
+// B 연작. B2는 b1Z / b1AllyEnd / b1Wait를 follows에 등록하면 직접 이어진다.
+RPG.addStoryPack({
+  id: 'superSaiyan1', series: 'superSaiyan',
+  seriesName: '전설의 슈퍼 사이어인!', cover: 'b1Cover',
+  seriesDesc: '별들이 사라지는 우주. 새로운 왕국을 찾아 떠나는 사람들을 만난다.',
+  name: '별이 사라지기 전', desc: '1장 · 남쪽 은하에서 지구로 향하는 마지막 대피정.',
+  difficulty: 'early', gate: {}, opening: 0.2,
+  chance: { base: 0.2, ramp: 0.15, max: 1 },
+  entry: 'b1_start', chapter: 4, overnight: true, deadlineMinutes: 720,
+  follows: { village: ['road', 'forest'] },
+  returnTo: 'after', encounters: [], exclude: []
+});

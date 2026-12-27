@@ -9,6 +9,12 @@ RPG.addWander({
   startTime: '20:00',
   places: ['road', 'field', 'forest', 'mountain', 'cave', 'water'],
   scenes: {
+    homecoming: {
+      title: '아침 이슬', checkpoint: true,
+      text: ['눈을 떴다. 밤새 베고 잔 짐 꾸러미의 매듭 자국이 뺨에 남았다. 길 건너 풀잎 끝에서 이슬 한 방울이 떨어졌다.',
+        { if: { item: { ntSeal: 1 } }, t: '주머니를 짚자 손끝에 둥근 금속이 닿았다. 아직 따뜻했다.' }],
+      choices: [{ t: '짐을 고쳐 메고 일어난다', go: 'road' }]
+    },
     start: {
       title: '떠돌이',
       checkpoint: true,

@@ -1,7 +1,7 @@
 // 장을 가리지 않는 데이터: 무기 · 기술 · 아이템 · 지식 · 적 · 죽음
 (function (R) {
   R.SKILLS = {
-    // [수정 2026-11-28] 작가: 기술은 배우지 않는다. 장착한 무기가 준다 — 근접 무기는 '센 공격'(기력 + 평소의 내구도), 마법 무기는 마법(마력 + 무기의 내구도).
+    // [수정 2026-11-28] 작가: 기술은 배우지 않는다. 장착한 무기가 준다 — 근접 무기는 '센 공격'(기력 + 평소의 내구도), 마법 무기는 마법(마력만 소모).
     // 무기 아이템의 skills 로 정하고, 없으면 속성에 따라 아래 power·thrust·smash·aim 중 하나(js/traits.js R.ART_BY).
     power: { name: '힘껏 베기', type: 'weapon', en: 1, bonus: 1 },
     thrust: { name: '깊이 찌르기', type: 'weapon', en: 1, bonus: 1 },
@@ -21,7 +21,7 @@
     spear: { name: '탈영병의 창', elem: 'pierce', desc: '군번이 긁혀 있다.', equip: 'weapon', dmg: 1, dur: 7, price: 2 },
     greatsword: { name: '외눈의 대검', shop: false, desc: '사람 키만 하다.', equip: 'weapon', dmg: 2, dur: 7, price: 3 },
     sling: { name: '투석끈', elem: 'blunt', desc: '돌은 어디에나 있다. 끈이 삭을 때까지는.', equip: 'weapon', dmg: 1, dur: 6, price: 2, ranged: true },
-    staff: { name: '마법 지팡이', elem: 'blunt', desc: '쥐고 있으면 손끝에 불씨가 인다.', equip: 'weapon', tag: 'magic', /* [수정 2026-11-28] 마법은 들고 있어야(내구도도 든다) */ dmg: 1, dur: 3, price: 3, skills: ['ember'] },
+    staff: { name: '마법 지팡이', elem: 'blunt', desc: '쥐고 있으면 손끝에 불씨가 인다.', equip: 'weapon', tag: 'magic', dmg: 1, dur: 3, price: 3, skills: ['ember'] },
     notebook: { name: '빈 쪽지', desc: '기억 하나를 적어 두면 영영 잊지 않는다.', effect: "'나' 화면에서 기억을 적는다", record: true, price: 1 },
     // [추가 2026-11-28] 기억 각인(예전의 기술) → 물건. recordEn: 쓸 때마다 드는 기력(마력), 물건은 닳지 않는다
     bluethread: { name: '푸른 실 바늘', desc: '바늘 끝에 푸른 실이 감겨 있다. 살갗에 그은 글자는 눈을 감아도 보인다.', record: true, recordEn: 2 },

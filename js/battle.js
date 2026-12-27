@@ -144,7 +144,8 @@
       if (k.type !== 'weapon' && k.type !== 'magic') continue;
       const blocked = s.en < k.en ? `${E} 부족` : k.type === 'weapon' && !w ? '무기 필요' : null;
       const dmg = k.type === 'weapon' ? (w ? R.ITEMS[w.id].dmg + k.bonus : `무기+${k.bonus}`) : k.dmg;
-      add('attack', 'skill:' + id, k.name, `피해 ${dmg} · ${E} -${k.en} · 내구도 -1${k.delay ? ' · 상대 차례 늦춤' : ''}`, blocked); // [수정 2026-11-28] 마법도 무기의 내구도를 쓴다
+      const wear = k.type === 'weapon' ? ' · 내구도 -1' : '';
+      add('attack', 'skill:' + id, k.name, `피해 ${dmg} · ${E} -${k.en}${wear}${k.delay ? ' · 상대 차례 늦춤' : ''}`, blocked);
     }
     const desperate = !w && !R.skillsOf(s).some(id => R.SKILLS[id].type === 'magic' && s.en >= R.SKILLS[id].en);
     if (desperate || R.RULES.ALWAYS_FIST) {
@@ -200,7 +201,6 @@
       if (k.type === 'magic' && R.proc(s, 'freeMagic', rnd)) say(s, '흐트러짐 없이 마력을 아꼈다.', 'sys'); else s.en -= k.en;
       if (k.type === 'weapon') return void swing(s, k.bonus, k.name, rnd);
       hit(s, k.dmg, k.name, 'magic_cast', k.elem || 'magic');
-      wearWeapon(s, rnd); // [추가 2026-11-28] 마법도 무기를 상하게 한다
       delay(s, k.delay);
     },
     fist(s, _, rnd) {
