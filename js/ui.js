@@ -233,7 +233,8 @@
       for (const id in n.item || {}) cost.push(`${R.ITEMS[id].name} -${n.item[id]}`);
       if (n.food) { const fd = Object.keys(R.pickFood(s, n.food)); cost.push(`${fd.length ? fd.map(k => R.ITEMS[k].name).join(', ') : '먹을 것'} -${n.food}`); } // [수정 2026-11-26] 식량 소모는 실제로 나갈 것의 이름으로
       if (c.do && c.do.hp < 0) cost.push(`체력 ${c.do.hp}`);
-      if (c.do && R.timeHint(c.do.time)) cost.push(R.timeHint(c.do.time));
+      const timeHint = R.timeHint(c.do?.time, s.adv?.cur);
+      if (timeHint) cost.push(timeHint);
       if (c.battle) cost.push('전투');
       if (c.shop) cost.push('거래');
       for (const id in (c.need || {}).trait || {}) if (!blocked) cost.push(R.TRAITS[id].name);

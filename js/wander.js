@@ -205,9 +205,56 @@
     return nextEvent(s, Math.random, 60, false);
   };
   // 버전 전체를 올리지 않고 원고가 교체된 연작의 진행만 새 진입점으로 옮긴다.
+
   const migrate = R.migrate;
+  // Remove retired story packs from older saves without resetting the remaining adventure.
+  const retired = new Set(['lastPlatform', 'superSaiyan1']);
+  const retiredSeries = new Set(['nightTransit', 'superSaiyan']);
+  const retiredItems = new Set(['ntSeal','ntMeal','b1Ration','b1Bean','b1Pass','b1Core','b1Cuff']);
+  const removedPack = id => retired.has(id) && !R.STORYPACKS[id];
+  const removedSeries = id => retiredSeries.has(id) && !Object.values(R.STORYPACKS).some(p => seriesId(p) === id);
+  const removedItem = id => retiredItems.has(id) && !R.ITEMS[id];
+  function cleanRetired(s) {
+    if (!s) return;
+    const a = s.adv;
+    const oldBagLength = s.bag?.length;
+    for (const field of ['bag','ground']) if (s[field]) {
+      s[field] = s[field].filter(x => !removedItem(x.id));
+      for (const x of s[field]) for (const id of Object.keys(x.items || {})) if (removedItem(id)) delete x.items[id];
+    }
+    for (const slot of Object.keys(s.equip || {})) if (!s.bag.some(x => x.uid === s.equip[slot])) delete s.equip[slot];
+    if (s.bag?.length !== oldBagLength) R.refreshTraits(s);
+    if (a) {
+      for (const id of retired) if (removedPack(id)) {
+        delete a.packs[id];
+        delete a.tries[id];
+      }
+      if (a.series) a.series = a.series.filter(id => !removedSeries(id));
+      if (a.opened) a.opened = a.opened.filter(id => !removedPack(id));
+      for (const id of retiredSeries) if (removedSeries(id)) delete a.memories?.['series:' + id];
+    }
+    if (s.checkpoint) {
+      if (removedPack(s.checkpoint.adv?.cur)) s.checkpoint = null;
+      else cleanRetired(s.checkpoint);
+    }
+  }
   R.migrate = function (sv) {
-    const s = migrate(sv), a = s?.adv, P = R.STORYPACKS[a?.cur];
+    const s = migrate(sv), a = s?.adv;
+    if (!s) return s;
+    const active = removedPack(a?.cur);
+    cleanRetired(s);
+    if (active) {
+      s.checkpoint = null; s.log = []; s.notes = []; s.shop = null;
+      if (a.outsideTime == null) a.outsideTime = s.time;
+      delete a.packRevision;
+      returnMorning(s);
+      for (const id of retiredSeries) if (removedSeries(id)) {
+        delete a.memories?.['series:' + id];
+        delete s.checkpoint?.adv?.memories?.['series:' + id];
+      }
+      return s;
+    }
+    const P = R.STORYPACKS[a?.cur];
     if (!P?.revision || a.packRevision === P.revision) return s;
     const scenes = R.CHAPTERS[P.chapter].scenes;
     const ending = s.mode === 'end' && Object.keys(scenes).find(k => scenes[k].end === s.end);

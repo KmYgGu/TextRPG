@@ -24,5 +24,10 @@
   // 다음으로 그 시각이 되는 때까지 흘려보낸다. 이미 그 시각이면 그대로.
   R.passTo = (s, hhmm) => { s.time += (min(hhmm) - (s.time % DAY) + DAY) % DAY; };
   // 선택지에 보일 소요 시간 느낌. 정확한 시간은 알려 주지 않는다.
-  R.timeHint = (m) => (!m || m < 30 ? '' : m < 90 ? '시간이 조금 흐른다' : m < 150 ? '시간이 흐른다' : '시간이 많이 흐른다');
+  R.timeHint = (minutes, packId) => {
+    const [short, medium, long] = R.STORYPACKS?.[packId]?.timeHintThresholds ?? [30, 90, 150];
+    if (!minutes || minutes < short) return '';
+    if (minutes < medium) return '시간이 조금 흐른다';
+    return minutes < long ? '시간이 흐른다' : '시간이 많이 흐른다';
+  };
 })(globalThis.RPG = globalThis.RPG || {});

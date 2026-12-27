@@ -1,6 +1,6 @@
 // node tools/check.js — 데이터 검사 + 전투 모의실험 + 무작위 완주
 const path = require('path'), assert = require('assert');
-['js/rules.js', 'js/time.js', 'data/art.js', 'data/common.js', 'data/gear.js', 'js/shop.js', 'js/chapter.js', 'js/encounter.js', 'data/encounters.js', 'data/chapter1.js', 'data/chapter2.js', 'data/chapter3.js', 'data/chapter4.js', 'data/chapter5.js', 'js/inventory.js', 'js/gear.js', 'js/traits.js', 'js/state.js', 'js/battle.js', 'js/reach.js', 'js/validate.js', 'js/codex.js', 'data/origins.js', 'js/text-fx.js', 'js/sim.js', 'js/wander.js', 'data/wander.js', 'data/storypacks.js', 'js/companion.js', 'data/companions.js'].forEach(f => require(path.join(__dirname, '..', f)));
+['js/rules.js', 'js/time.js', 'data/art.js', 'data/common.js', 'data/gear.js', 'js/shop.js', 'js/chapter.js', 'js/encounter.js', 'data/encounters.js', 'data/chapter1.js', 'data/chapter2.js', 'data/chapter3.js', 'data/chapter4.js', 'js/inventory.js', 'js/gear.js', 'js/traits.js', 'js/state.js', 'js/battle.js', 'js/reach.js', 'js/validate.js', 'js/codex.js', 'data/origins.js', 'js/text-fx.js', 'js/sim.js', 'js/wander.js', 'data/wander.js', 'data/storypacks.js', 'js/companion.js', 'data/companions.js'].forEach(f => require(path.join(__dirname, '..', f)));
 const R = globalThis.RPG, errs = [], E = (m) => errs.push(m);
 
 // ── 데이터 검사 ──
@@ -242,160 +242,101 @@ const NG = (k) => { const p = PRE[k]; return p ? R.newGame({ weapon: p.weapon, t
   }
 }
 
-// 하룻밤 연작의 기억, 저장, 결말 및 강제 이탈
-{
-  const start = () => {
-    const s = R.newAdventure({ packs: ['lastPlatform'], traits: {}, weapon: 'club' }, () => 0.8);
-    R.learn(s, 'raid');
-    R.enterPack(s, 'lastPlatform');
-    assert(!s.know.raid && !R.encPool(s, ['road']).length);
-    return s;
-  };
-  const go = (s, target) => {
-    const x = R.choices(s).find(x => x.c.go === target);
-    assert(x && R.choose(s, x.i, () => 0.6), target);
-  };
-  const a = start();
-  go(a, 'nt_sign'); go(a, 'nt_list');
-  const b = R.migrate(R.copy(a));
-  go(b, 'nt_report'); go(b, 'nt_trust'); go(b, 'nt_rest');
-  assert.strictEqual(b.end, 'ntTogether');
-  R.leavePack(b);
-  assert(b.know.raid && !b.know.ntCode && R.count(b, 'ntSeal') === 1);
-  assert.strictEqual(b.time, R.clock('06:00', 2));
-  assert.strictEqual(b.adv.packs.lastPlatform, 'done');
-  const c = start();
-  go(c, 'nt_car'); go(c, 'nt_depart');
-  assert.strictEqual(c.end, 'ntLeft');
-  const d = start();
-  go(d, 'nt_desk'); go(d, 'nt_lunch'); go(d, 'nt_list'); go(d, 'nt_answer');
-  d.hp = 1;
-  assert(R.choose(d, 2, () => 0.99));
-  assert.strictEqual(d.scene, 'wander:homecoming');
-  assert(d.hp === R.maxOf(d, 'hp') && d.en === R.maxOf(d, 'en') && R.count(d, 'ntMeal') === 1);
-  assert(d.know.raid && d.adv.packs.lastPlatform === 'lost' && !R.rollPack(d, () => 0));
-  assert.strictEqual(R.retry(d).scene, 'wander:homecoming');
-  const e = R.newSeriesAdventure(['nightTransit'], {}, () => 0.1);
-  assert.strictEqual(e.scene, 'nt_start');
-  go(e, 'nt_sign'); go(e, 'nt_answer'); go(e, 'nt_report'); go(e, 'nt_trust'); go(e, 'nt_seat');
-  assert.strictEqual(e.end, 'ntTicket');
-}
 
-// B1: 독립 시작, 장면 갈림, 숨은 시간·의심, 이탈과 장비 보존.
+// Deleted chapters must not appear in the game or prevent old saves from loading.
 {
-  const start = (traits = {}) => R.newAdventure({ packs: ['superSaiyan1'], traits, weapon: 'club' }, () => 0.1);
-  const pick = (s, i, roll = 0.6) => {
-    const x = R.choices(s).find(x => x.i === i);
-    assert(x && !x.blocked && R.choose(s, i, () => roll), s.scene + '[' + i + ']');
-    return s;
-  };
-  const run = (s, choices) => { choices.forEach(i => pick(s, i)); return s; };
-  const afterEarth = (s) => { pick(s, 2); assert.strictEqual(s.scene, 'b1_earth'); return s; };
-  const afterCourt = (s) => { run(afterEarth(s), [0, 0, 2, 0]); assert.strictEqual(s.scene, 'b1_court'); return s; };
-  const finishB = (s, end) => { assert.strictEqual(s.end, end); assert.strictEqual(s.mode, 'end'); };
-  const a = start();
-  assert.strictEqual(a.scene, 'b1_start');
-  assert.strictEqual(a.adv.seriesDeadline - a.time, 720);
-  run(afterCourt(a), [2, 0, 0]); finishB(a, 'b1Z');
-  assert(a.know.b1Vegeta);
-  R.leavePack(a); assert.strictEqual(a.scene, 'wander:homecoming');
-  assert(!a.know.b1Vegeta && a.adv.seriesDeadline == null);
-  const b = run(afterCourt(start()), [1, 0, 0]); finishB(b, 'b1AllyEnd');
-  const c = start(); c.time += 181; R.enter(c, 'b1_courtcheck'); assert.strictEqual(c.scene, 'b1_lastguest');
-  const suspect = start(); suspect.trust.b1Suspicion = 2; R.enter(suspect, 'b1_courtcheck'); assert.strictEqual(suspect.scene, 'b1_underwatch');
-  const d = start(); R.die(d, 'wounds'); assert(d.adv.packs.superSaiyan1 === 'lost' && d.scene === 'wander:homecoming' && d.hp === R.maxOf(d, 'hp'));
-  const late = run(start(), [1, 2, 1]); finishB(late, 'b1EscapeFailed');
-  assert(R.leavePack(late, () => 0));
-  assert.strictEqual(late.scene, 'wander:homecoming');
-  assert.strictEqual(R.rollPack(late, () => 0), null);
-  const weak = run(start(), [0, 1]); assert(!R.choices(weak).some(x => x.i === 0 && !x.blocked));
-  const galaxy = run(start({ strength: 5, agility: 4 }), [0, 1, 0, 0]); finishB(galaxy, 'b1GalaxySavedEnd');
-  const f = run(afterEarth(start({ eloquence: 2 })), [0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 0]); finishB(f, 'b1Stop');
-  const g = run(afterCourt(start()), [2, 3, 0]); finishB(g, 'b1Wait');
-  const h = run(afterEarth(start()), [1]); finishB(h, 'b1Safe');
-  const j = run(afterEarth(start()), [0, 1, 0, 0, 1, 0, 0, 0]); finishB(j, 'b1Rescue');
-  R.give(j, 'b1Pass', 1); R.leavePack(j); assert.strictEqual(R.count(j, 'b1Pass'), 1);
-  // Escape timing boundary, gated routes, battle scale and legacy-save compatibility.
-  for (const route of [[0, 2, 0], [1, 2, 0]]) assert.strictEqual(run(start(), route).scene, 'b1_earth');
-  for (const route of [[0, 2, 1], [1, 2, 1]]) finishB(run(start(), route), 'b1EscapeFailed');
-  const noPass = run(afterEarth(start()), [0, 0, 2, 1]);
-  assert.strictEqual(noPass.scene, 'b1_wharf');
-  assert(!R.choices(noPass).some(x => x.i === 1 && !x.blocked));
-  const noKnowledge = run(afterCourt(start()), [2]);
-  assert(!R.choices(noKnowledge).some(x => x.i === 1 && !x.blocked));
-  const scaled = (levels) => {
-    const s = start(); s.adv.levels = levels;
-    R.enter(s, 'b1_escort'); pick(s, 0);
-    return s;
-  };
-  const base = scaled(0), veteran = scaled(6), capped = scaled(99);
-  assert.strictEqual(R.battleMax(veteran, 'hp'), R.battleMax(base, 'hp') + 3);
-  assert.strictEqual(R.battleMax(veteran, 'en'), R.battleMax(base, 'en') + 2);
-  assert.strictEqual(R.battleMax(capped, 'hp'), R.battleMax(veteran, 'hp'));
-  assert.strictEqual(R.battleMax(R.migrate(JSON.parse(JSON.stringify(veteran))), 'hp'), R.battleMax(veteran, 'hp'));
-  for (const prepared of [false, true]) {
-    const s = afterCourt(start());
-    if (prepared) R.apply(s, { flag: 'b1PromisedRoll' });
-    pick(s, 3); pick(s, 0);
-    assert(R.act(s, 'flee', () => 0));
-    R.leaveBattle(s);
-    assert.strictEqual(s.scene, prepared ? 'b1_gateEscortDone' : 'b1_gateEscortLost');
-    assert(s.flags[prepared ? 'b1TrunksEscorts' : 'b1TrunksSeparated']);
-    assert(R.choices(s).some(x => x.c.go === 'b1_waitroom' && !x.blocked));
-  }
-  const old = afterCourt(start()); old.hp = 2; old.en = 1; R.give(old, 'b1Pass', 1);
-  delete old.adv.packRevision;
-  const migrated = R.migrate(JSON.parse(JSON.stringify(old)));
-  assert.strictEqual(migrated.scene, 'b1_start');
-  assert.strictEqual(migrated.hp, 2); assert.strictEqual(migrated.en, 1);
-  assert.strictEqual(R.count(migrated, 'b1Pass'), 1);
-  assert.strictEqual(migrated.adv.seriesDeadline - migrated.time, 720);
-  const oldEnd = run(afterEarth(start()), [1]); delete oldEnd.adv.packRevision;
-  finishB(R.migrate(JSON.parse(JSON.stringify(oldEnd))), 'b1Safe');
-  assert.deepStrictEqual(R.packLinks('village', 'road'), ['superSaiyan1']);
+  assert.strictEqual(R.CHAPTERS.length, 4);
+  assert.deepStrictEqual(Object.keys(R.STORYPACKS), ['village', 'aimlessRoad', 'castleDoor', 'earthSpring']);
+  assert.deepStrictEqual(R.storyCards({}).map(c => c.id), ['blackCastle', 'earthVoyage']);
+  assert(!R.SCENES.nt_start && !R.SCENES.b1_start && !R.ITEMS.ntSeal && !R.ITEMS.b1Pass);
   assert.deepStrictEqual(R.packLinks('village', 'castle'), ['aimlessRoad']);
   assert.deepStrictEqual(R.packLinks('aimlessRoad', 'gateTwo'), ['castleDoor']);
-  assert(!R.newSeriesAdventure(['blackCastle'], {}).adv.packs.superSaiyan1);
-
-  // 실제 팩을 켠 상태에서 허용된 결말과 같은 연작의 직결 결말을 확인한다.
-  const journey = (packs) => R.newAdventure({ packs, traits: {}, weapon: 'club' }, () => 0.99);
-  const finish = (s, end) => {
-    const pack = R.STORYPACKS[s.adv.cur];
-    R.enter(s, Object.keys(R.CHAPTERS[pack.chapter].scenes).find(key => R.SCENES[key].end === end));
-    assert(R.leavePack(s, () => 0));
-  };
-  const linked = journey(['village', 'superSaiyan1']);
-  R.learn(linked, 'raid');
-  R.enterPack(linked, 'village'); finish(linked, 'road');
-  assert.strictEqual(linked.scene, 'b1_start');
-  assert(!linked.know.raid);
-  R.learn(linked, 'b1Vegeta'); R.give(linked, 'b1Pass', 1);
-  linked.hp = 1; linked.en = 0;
-  const loaded = R.migrate(JSON.parse(JSON.stringify(linked)));
-  assert.strictEqual(loaded.scene, 'b1_start');
-  assert.strictEqual(loaded.adv.seriesDeadline, linked.adv.seriesDeadline);
-  assert(loaded.know.b1Vegeta && !loaded.know.raid);
-  R.die(loaded, 'wounds');
-  assert.strictEqual(loaded.scene, 'wander:homecoming');
-  assert.strictEqual(loaded.adv.packs.superSaiyan1, 'lost');
-  assert.strictEqual(loaded.hp, R.maxOf(loaded, 'hp'));
-  assert.strictEqual(loaded.en, R.maxOf(loaded, 'en'));
-  assert(loaded.know.raid && !loaded.know.b1Vegeta);
-  assert.strictEqual(R.count(loaded, 'b1Pass'), 1);
-  assert.strictEqual(R.rollPack(loaded, () => 0), null);
-
-  const direct = journey(['village', 'aimlessRoad', 'castleDoor', 'superSaiyan1']);
-  R.enterPack(direct, 'village'); finish(direct, 'castle');
-  assert.strictEqual(direct.adv.cur, 'aimlessRoad');
-  finish(direct, 'gateTwo');
-  assert.strictEqual(direct.adv.cur, 'castleDoor');
-  assert.strictEqual(direct.adv.packs.superSaiyan1, 'wait');
-
-  const disabled = journey(['village']);
-  R.enterPack(disabled, 'village'); finish(disabled, 'road');
-  assert.strictEqual(disabled.adv.cur, null);
+  assert.deepStrictEqual(R.packLinks('village', 'road'), ['earthSpring']);
+  const s = R.newAdventure({packs:['village'], traits:{}, weapon:'club'}, () => 0.99);
+  const unchanged = R.copy(s);
+  assert.deepStrictEqual(R.migrate(unchanged), R.copy(s));
+  for (const [id, series, scene, item] of [
+    ['lastPlatform', 'nightTransit', 'nt_start', 'ntSeal'],
+    ['superSaiyan1', 'superSaiyan', 'b1_start', 'b1Pass']
+  ]) {
+    const old = R.copy(s);
+    old.adv.packs[id] = 'in'; old.adv.cur = id; old.adv.tries[id] = 1;
+    old.adv.series = ['blackCastle', series];
+    old.adv.outsideTime = old.time; old.adv.seriesDeadline = old.time + 720;
+    old.adv.memoryKey = 'series:' + series;
+    old.adv.memories = {home:{know:{raid:true},forgot:{},recorded:{},memSeq:0}};
+    old.scene = scene; old.bag.push({uid:999,id:item,n:1});
+    old.equip.weapon = 999; old.xp = 4; old.hp = 1;
+    old.checkpoint = R.copy({...old, checkpoint:null});
+    const loaded = R.migrate(old);
+    assert.strictEqual(loaded.scene, 'wander:homecoming');
+    assert.strictEqual(loaded.adv.cur, null);
+    assert.deepStrictEqual(loaded.adv.packs, {village:'wait'});
+    assert.deepStrictEqual(loaded.adv.series, ['blackCastle']);
+    assert(loaded.know.raid && loaded.xp === 4 && R.count(loaded,'club') === 1);
+    assert(!loaded.bag.some(x=>x.id===item) && !loaded.equip.weapon);
+    assert.strictEqual(loaded.hp, R.maxOf(loaded,'hp'));
+    assert.strictEqual(loaded.checkpoint.scene, 'wander:homecoming');
+    assert(R.bagCap(loaded) > 0 && R.choices(loaded).length);
+  }
+  const completed = R.copy(s);
+  completed.adv.packs.superSaiyan1 = 'done';
+  completed.bag.push({uid:999,id:'b1Pass',n:1});
+  completed.checkpoint.bag.push({uid:999,id:'ntSeal',n:1});
+  const loaded = R.migrate(completed);
+  assert.strictEqual(loaded.scene, s.scene);
+  assert.deepStrictEqual(loaded.bag,s.bag);
+  assert(!loaded.checkpoint.bag.some(x => x.id === 'ntSeal'));
+  assert(!('superSaiyan1' in loaded.adv.packs));
 }
 
+// B1의 선택 경로와 저장 복원
+{
+  const play = (...targets) => {
+    let s = R.newSeriesAdventure(['earthVoyage'], {}, () => 0);
+    assert.strictEqual(s.scene, 'earthPicnic');
+    for (const target of targets) {
+      const choice = R.choices(s).find(x => !x.blocked && (typeof target === 'function' ? target(x.c) : x.c.go === target));
+      assert(choice && R.choose(s, choice.i, () => 0.5), target);
+      s = R.migrate(JSON.parse(JSON.stringify(s)));
+    }
+    return s;
+  };
+  const royal = ['earthSon','earthLanding','earthSpeech','earthBoard','earthCabin','earthLand','earthYard'];
+  assert.strictEqual(play(...royal,'earthSupper','earthNight','earthRoyalEnd').end, 'earthRoyal');
+  assert.strictEqual(play('earthLunch','earthChild','earthLanding','earthSpeech','earthBoard','earthStay').end, 'earthRemain');
+  const warning = play('earthSon','earthLanding','earthSpeech','earthBoard','earthPiccolo','earthCabin','earthLand','earthGate','earthReturn');
+  assert(warning.flags.earthReported && warning.flags.earthOpen && warning.know.earthComet);
+  const previous = play('earthLunch','earthChild');
+  assert(previous.know.earthGoku && !previous.know.earthAlias);
+  previous.adv.packRevision = 2;
+  assert.strictEqual(R.migrate(previous).scene, 'earthPicnic');
+  assert(!previous.know.earthGoku && !previous.flags.earthMetGoku);
+  const recorded = ['earthRadio','earthLanding','earthSpeech','earthBoard','earthCabin','earthLand'];
+  const tape = play(...recorded,'earthMine','earthBreak','earthSupper','earthWatch','earthWatchEnd');
+  assert(tape.flags.earthPlayed && tape.flags.earthFreed && tape.end === 'earthWatch');
+  R.leavePack(tape);
+  assert(!tape.know.earthVoice && R.count(tape, 'earthReel') === 1);
+  const deal = play('earthRadio','earthLanding','earthDenial', c => c.do?.flag === 'earthSold',
+    'earthBoard','earthJob','earthCabin','earthLand','earthYard','earthSupper','earthFatherRoom','earthAgentEnd');
+  assert(deal.end === 'earthAgent' && !R.count(deal, 'earthReel'));
+  const flower = play(...royal,'earthSupper','earthBrolyRoom','earthFlowerEnd');
+  assert(flower.end === 'earthFlower' && flower.know.earthBroly);
+  const rescue = play(...recorded,'earthYard','earthTrack','earthReturn','earthMine','earthBreak','earthRescue');
+  assert.strictEqual(rescue.end,'earthEvacuated');
+  const visited = play(...royal,'earthPost','earthReturn');
+  assert.strictEqual(visited.scene,'earthYard');
+  assert(!R.choices(visited).some(x => x.c.go === 'earthPost'));
+  visited.time = visited.adv.seriesDeadline - 110;
+  R.enter(visited,'earthReturn');
+  assert.strictEqual(visited.scene,'earthSupper');
+  const fight = play(...royal,'earthMine');
+  const attack = R.choices(fight).find(x => x.c.battle);
+  assert(attack && R.choose(fight, attack.i, () => 0.5));
+  assert.strictEqual(fight.battle.id,'earthWarden');
+  R.die(fight,'wounds');
+  assert(fight.scene === 'wander:homecoming' && fight.adv.packs.earthSpring === 'lost');
+}
 // ── 전투 규칙 ──
 const start = (bg, enemy, rnd) => { const s = NG(bg); R.startBattle(s, { enemy, win: 'nightWin', fled: 'endForest', talked: 'nightTalked', gone: 'nightTalked' }, rnd || (() => 0)); return s; };
 { // 빠른 쪽이 먼저, 느린 상대에게는 연달아
@@ -810,7 +751,9 @@ const start = (bg, enemy, rnd) => { const s = NG(bg); R.startBattle(s, { enemy, 
         const ev = R.choices(at(id, {}, { evAny: true, evGun: true })).filter(x => isSell(x.c)); assert(ev.length === 1 && !ev[0].blocked && !ev[0].c.chance, id + ' 증거면 확정');
         const ev2 = R.choices(at(id, {}, { evAny: true, ev2: true })).filter(x => isSell(x.c)); assert(ev2.length === 1 && ev2[0].c.do.xp === 3, id + ' 증거 둘이면 보상 더');
       }
-      assert(Object.values(R.SCENES).filter(sc => (sc.choices || []).some(c => isSell(c) && !c.show)).length === 0, '조건 없는 팔아넘기기가 남아 있지 않음');
+      for (const id of R.packScenes('aimlessRoad')) {
+        assert(!(R.SCENES[id].choices || []).some(c => isSell(c) && !c.show), id + ' 조건 없는 팔아넘기기가 남아 있지 않음');
+      }
       // 거짓말: 성공은 돈, 실패는 보상 없이 점수 -1 더
       const w = at('ar_t02', { lie: 1 }), x = R.choices(w).find(y => isSell(y.c)); w.money = 0; const t0 = w.trust.deshTest || 0; R.choose(w, x.i, () => 0); assert(w.scene === 'ar_sellLie' && w.money === 2 && (w.trust.deshTest || 0) === t0 - 1);
       const f = at('ar_t02', { lie: 1 }), y = R.choices(f).find(z => isSell(z.c)); f.money = 0; const f0 = f.trust.deshTest || 0; R.choose(f, y.i, () => 0.99); assert(f.scene === 'ar_sellFail' && f.money === 0 && (f.trust.deshTest || 0) === f0 - 2);

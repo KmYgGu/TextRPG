@@ -89,25 +89,12 @@ RPG.addStoryPack({
   exclude: []
 });
 
-// 독립적으로 플레이할 수 있는 창작 서장. 연작 본편과 분리한다.
 RPG.addStoryPack({
-  id: 'lastPlatform', series: 'nightTransit', optIn: true, name: '막차는 두 번 선다',
-  seriesName: '막차는 두 번 선다', cover: 'dawnRoad',
-  desc: '창작 서장 · 궤도역의 마지막 열차. 빈 화물칸에서 누군가 문을 두드린다.',
-  difficulty: 'early', opening: 0.2, chance: { base: 0.2, ramp: 0.15, max: 1 },
-  entry: 'nt_start', chapter: 3, overnight: true, returnTo: 'after',
-  encounters: [], exclude: []
-});
-
-// B 연작. B2는 b1Z / b1AllyEnd / b1Wait를 follows에 등록하면 직접 이어진다.
-RPG.addStoryPack({
-  id: 'superSaiyan1', series: 'superSaiyan',
-  seriesName: '전설의 슈퍼 사이어인!', cover: 'b1Cover',
-  seriesDesc: '꺼지는 항로의 마지막 우편물. 도착한 곳에는 있어서는 안 될 이름이 적혀 있다.',
-  name: '빈자리에 이름을', desc: '1장 · 사라지는 별과 마지막 배, 그리고 이름이 바뀐 승선부.',
-  difficulty: 'early', gate: {}, opening: 0.2,
-  chance: { base: 0.2, ramp: 0.15, max: 1 },
-  entry: 'b1_start', chapter: 4, overnight: true, deadlineMinutes: 720, revision: 2, legacyFlagPrefix: 'b1',
-  follows: { village: ['road', 'forest'] },
-  returnTo: 'after', encounters: [], exclude: []
+  id: 'earthSpring', series: 'earthVoyage', seriesName: '전설의 슈퍼 사이어인!', revision: 3, legacyFlagPrefix: 'earth',
+  name: '별이 사라지기 전', cover: 'earthSpring',
+  desc: '지구의 꽃놀이에 우주선 한 척이 내려왔다. 왕자를 모시러 왔다는 사내는 왜 귀환 명단을 숨길까?',
+  difficulty: 'early', gate: {}, opening: 0.2, chance: { base: 0.2, ramp: 0.15, max: 1 },
+  entry: 'earthPicnic', chapter: 3, overnight: true, deadlineMinutes: 720,
+  timeHintThresholds: [5, 10, 20],
+  follows: { village: ['road', 'forest'] }, returnTo: 'after', encounters: [], exclude: []
 });
