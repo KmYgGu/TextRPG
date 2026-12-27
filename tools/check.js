@@ -299,6 +299,14 @@ const NG = (k) => { const p = PRE[k]; return p ? R.newGame({ weapon: p.weapon, t
       const choice = R.choices(s).find(x => !x.blocked && (typeof target === 'function' ? target(x.c) : x.c.go === target));
       assert(choice && R.choose(s, choice.i, () => 0.5), target);
       s = R.migrate(JSON.parse(JSON.stringify(s)));
+      if (target === 'earthLand') {
+        assert(['orbitIce','orbitDrift','orbitCall'].includes(R.encOf(s.scene)));
+        assert.strictEqual(s.detour, target);
+        const back = R.choices(s).find(x => !x.blocked && x.c.go === '@back');
+        assert(back && R.choose(s, back.i, () => 0.5));
+        s = R.migrate(JSON.parse(JSON.stringify(s)));
+        assert.strictEqual(s.scene, target);
+      }
     }
     return s;
   };
@@ -312,8 +320,37 @@ const NG = (k) => { const p = PRE[k]; return p ? R.newGame({ weapon: p.weapon, t
   assert(family.end === 'earthWatch' && !R.count(family,'earthReel'));
   assert.strictEqual(play(...royal,'earthSupper','earthNight','earthRoyalEnd').end, 'earthRoyal');
   assert.strictEqual(play('earthLunch','earthChild','earthLanding','earthSpeech','earthBoard','earthStay').end, 'earthRemain');
-  const warning = play('earthSon','earthLanding','earthSpeech','earthBoard','earthPiccolo','earthCabin','earthLand','earthGate','earthReturn');
-  assert(warning.flags.earthReported && warning.flags.earthOpen && warning.know.earthRelay);
+  const advised = play('earthSon','earthLanding','earthSpeech','earthBoard','earthPiccolo','earthCabin',
+    'earthLand','earthGate','earthReturn','earthMine','earthBreak','earthRescue');
+  assert.strictEqual(advised.end, 'earthEvacuated');
+  const advice = ['죽지는 않을 거다','물러설 줄도','후회할 선택'];
+  [{}, {strength:3}, {strength:5, agility:3}].forEach((traits, i) => {
+    const s = R.newAdventure({packs:['earthSpring'], traits, weapon:null}, () => 0.1);
+    R.enter(s, 'earthPiccolo');
+    const lines = s.log.at(-1).text.map(line => line.t || line).join(' ');
+    assert.deepStrictEqual(advice.filter(t => lines.includes(t)), [advice[i]]);
+  });
+  const cabin = play('earthSon','earthLanding','earthSpeech','earthBoard','earthCabin');
+  const seen = new Set();
+  for (const roll of [0.01, 0.5, 0.99]) {
+    const s = R.copy(cabin);
+    s.encWait = 3;
+    assert(R.choose(s, R.choices(s).find(x => !x.blocked).i, () => roll));
+    seen.add(R.encOf(s.scene));
+    assert.strictEqual(R.retry(s).scene, s.scene);
+    for (const x of R.choices(s).filter(x => !x.blocked)) {
+      const next = R.copy(s);
+      assert(R.choose(next, x.i, () => roll));
+      assert.strictEqual(next.scene, 'earthLand');
+      assert.strictEqual(next.time - cabin.time, 480);
+    }
+  }
+  assert.deepStrictEqual(seen, new Set(['orbitIce','orbitDrift','orbitCall']));
+  assert.deepStrictEqual(R.encPool(R.newAdventure({packs:[]}), ['space']), []);
+  const shortcut = play('earthSon','earthLanding','earthSpeech','earthPhotos','earthBoard','earthCabin',
+    'earthLand','earthYard', c => c.show?.know === 'earthMap');
+  assert(shortcut.know.earthMap && shortcut.flags.earthTitle);
+  assert.strictEqual(shortcut.scene, 'earthTrack');
   const previous = play('earthLunch','earthChild');
   assert(previous.know.earthGoku && !previous.know.earthAlias);
   previous.adv.packRevision = 3;

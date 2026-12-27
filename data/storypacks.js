@@ -15,12 +15,14 @@
 //   unlock      이 팩의 결말을 한 번이라도 본 뒤에야 새 모험 화면에서 켤 수 있다(잠겨 있으면 🔒 안내). 기록은 판 저장과 따로(textrpg.meta) — 처음부터·새 모험에도 남는다
 //   after       같은 판에 그 팩도 켰다면, 그 팩을 마친 뒤에만 이 팩이 열린다
 //   follows     { 팩: [결말…] } — 그 팩이 이 결말로 끝나면 길을 거치지 않고 곧장 이 팩으로 들어간다
+// [편집기] 고친 줄이 달라져 원래 자리를 찾지 못한 설명글:
+//   // 성문 앞에서 끝내면 곧장 이어진다
 RPG.addStoryPack({
   id: 'village',
   series: 'blackCastle',
   seriesName: '잔영 데일리 아리아',
   cover: 'village',
-  seriesDesc: '아무도 이름을 묻지 않는 마을. 작은 모자를 쓴 여자가 빵을 건넨다.',
+  seriesDesc: '모두가 원하는 세상, 그런 세상에서 살 수 있을까',
   opening: 0.2, // 특성 소개 직후 마을 여정으로 바로 시작할 확률
   name: '이름 모를 마을',
   desc: '밤길 끝의 불빛. 이름을 묻지 않는 마을에서 하루를 보낸다.',
@@ -84,17 +86,33 @@ RPG.addStoryPack({
   returnTo: 'after',
   unlock: 'aimlessRoad', // 「목적지가 없는 길」을 어떤 결말로든 한 번 끝내야 켤 수 있다
   after: 'aimlessRoad', // 같은 판에 2장도 켰다면 2장을 마친 뒤에
-  follows: { aimlessRoad: ['gateTwo', 'gateAlone'] }, // 성문 앞에서 끝내면 곧장 이어진다
+  follows: {
+    aimlessRoad: ['gateTwo', 'gateAlone']
+  },
   encounters: [],
   exclude: []
 });
 
 RPG.addStoryPack({
-  id: 'earthSpring', series: 'earthVoyage', seriesName: '전설의 슈퍼 사이어인!', revision: 4, legacyFlagPrefix: 'earth',
-  name: '별이 사라지기 전', cover: 'earthSpring',
+  id: 'earthSpring',
+  series: 'earthVoyage',
+  seriesName: '전설의 슈퍼 사이어인!',
+  revision: 4,
+  legacyFlagPrefix: 'earth',
+  name: '별이 사라지기 전',
+  cover: 'earthSpring',
   desc: '꽃놀이가 한창인 지구에 커다란 우주선이 내려왔다. 남쪽 은하에서 피난 온 사람들이 사이어인의 왕자를 찾는다.',
-  difficulty: 'early', gate: {}, opening: 0.2, chance: { base: 0.2, ramp: 0.15, max: 1 },
-  entry: 'earthPicnic', chapter: 3, overnight: true, deadlineMinutes: 720,
+  difficulty: 'early',
+  gate: {},
+  opening: 0.2,
+  chance: { base: 0.2, ramp: 0.15, max: 1 },
+  entry: 'earthPicnic',
+  chapter: 3,
+  overnight: true,
+  deadlineMinutes: 720,
   timeHintThresholds: [5, 10, 20],
-  follows: { village: ['road', 'forest'] }, returnTo: 'after', encounters: [], exclude: []
+  follows: { village: ['road', 'forest'] },
+  returnTo: 'after',
+  encounters: ['orbitIce', 'orbitDrift', 'orbitCall'],
+  exclude: []
 });

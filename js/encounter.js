@@ -5,6 +5,7 @@
   // group: place 어디서 / kind 무엇이. 고른 장소 중 하나와 맞고, 고른 종류가 있으면 그중 하나와도 맞아야 나온다.
   // [수정 2026-11-25] prologue(여정): 새 게임이 마을에 닿기 전 길에서만 나오는 장소. 1장 장면 journey·journey2 가 고른다
   R.ENC_TYPES = {
+    space: { name: '우주 항해', group: 'place' },
     prologue: { name: '여정', group: 'place' },
     town: { name: '마을', group: 'place' }, inn: { name: '실내·여관', group: 'place' }, alley: { name: '뒷골목', group: 'place' },
     road: { name: '길', group: 'place' }, field: { name: '들판', group: 'place' }, forest: { name: '숲', group: 'place' },

@@ -202,6 +202,7 @@
   const pick = (table, label) => ({ opts: () => keys(R[table]).map(id => [id, (label || nameOf)(R[table][id]) + ` (${id})`]) });
   const idText = (listId, ph) => ({ listId, ph });
   const COND = {
+    combatTier: { t: '전투 역량', kind: 'one', of: { opts: () => [['weak', '약함'], ['normal', '보통'], ['strong', '강함']] } },
     hp: { t: '체력 이상', kind: 'num', d: 3 }, en: { t: '기력(마력) 이상', kind: 'num', d: 1 }, money: { t: '돈 이상', kind: 'num', d: 1 },
     item: { t: '아이템 개수 이상', kind: 'map', of: pick('ITEMS') }, weapon: { t: '무기를 가짐', kind: 'bool' },
     cursed: { t: '벗을 수 없는 장비를 걸침', kind: 'bool' },

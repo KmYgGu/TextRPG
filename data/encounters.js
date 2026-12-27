@@ -3,6 +3,60 @@ RPG.addEncounters({
   // [추가 2026-11-28] 인카운트 25곳의 첫 장면 text 맨 앞에 { art: 'enc_<id>' } 도트 삽화를 넣었다(그림 목록은 data/art.js)
   // [추가 2026-11-29] 2차로 19곳 더(같은 방식) · 3차로 9곳 · 4차로 8곳 · oldWoman(집 안 국 냄비) — 62곳 전부
   encounters: {
+    orbitIce: {
+      name: '창밖의 눈보라', types: ['space', 'wonder'], start: 'meet',
+      scenes: {
+        meet: {
+          title: '창밖의 눈보라', checkpoint: true, on: { time: 60 },
+          text: [
+            '창밖으로 눈이 내렸다. 손바닥만 한 눈송이 하나가 창을 스치자 {쿵:의자가 옆으로 튀었다.} 그제야 흰 덩어리 하나하나가 바위만 한 얼음인 줄 알았다.',
+            '“저 사이를 지나갑니다. 움직이지 마십시오!” 앙골이 외쳤다. 천장에 매달아 둔 짐 그물 한쪽이 실밥만 남겨 놓고 풀리고 있었다.',
+            '그물 아래서 무천도사가 입을 벌리고 잤다. 우롱이 두 손으로 노인의 수염을 잡아당겼다. 눈꺼풀 하나가 겨우 열렸다. “다음 곡은 내 차례냐?”'
+          ],
+          choices: [
+            { t: '우롱과 함께 노인의 의자를 통째로 끌어낸다', go: '@back', do: { flag: 'earthChair' } },
+            { t: '내 짐끈을 그물에 꿰어 풀린 자리를 잇는다', need: { trait: { craft: 1 } }, go: '@back', do: { flag: 'earthNet', xp: 1 } },
+            { t: '노인의 귀에 대고 노래가 시작됐다고 외친다', go: '@back', do: { flag: 'earthSong' } }
+          ]
+        }
+      }
+    },
+    orbitDrift: {
+      name: '위아래가 없는 식당', types: ['space', 'person'], start: 'meet',
+      scenes: {
+        meet: {
+          title: '위아래가 없는 식당', checkpoint: true, on: { time: 60 },
+          text: [
+            '빈속에 고소한 참기름 냄새가 스며들었다. 식당에 들어서자 국그릇 하나가 내 눈높이를 지나갔다. 내 두 발도 천천히 바닥을 떠났다.',
+            '“인공 중력이 나갔습니다. 잠시 후에 돌아옵니다.” 방송이 끝나자 천장에 등을 붙인 크리링이 나를 불렀다. “그럼 저것도 떨어진다는 소리지?”',
+            '뜨거운 국물이 한 덩이로 뭉쳐 아이들 머리 위를 둥둥 떠다녔다. 옆에는 빈 냄비가, 내 손 닿는 곳에는 식탁보 끝이 걸려 있었다.'
+          ],
+          choices: [
+            { t: '식탁보를 펴서 아이들 위에 지붕을 만든다', go: '@back', do: { flag: 'earthCloth' } },
+            { t: '냄비를 낚아채 국물 덩어리를 감싼다', need: { trait: { agility: 1 } }, go: '@back', do: { flag: 'earthSoup', en: 1 } },
+            { t: '크리링에게 냄비를 밀어 주고 아이들을 부른다', go: '@back', do: { flag: 'earthPot' } }
+          ]
+        }
+      }
+    },
+    orbitCall: {
+      name: '별 사이의 등불', types: ['space', 'wonder'], start: 'meet',
+      scenes: {
+        meet: {
+          title: '별 사이의 등불', checkpoint: true, on: { time: 60 },
+          text: [
+            '별 하나가 자꾸만 우리를 따라왔다. 창에 이마를 붙이고 오래 들여다보니 작은 우주선이었다. 앞쪽에 매단 등이 짧게 두 번, 길게 한 번 깜박였다.',
+            '“저 배, 길을 잃었나 봐요.” 오반이 내 옆에서 손바닥을 창에 붙였다. 맞은편 조그만 창에도 손바닥 하나가 붙었다.',
+            '선반에는 신호용 손전등이 매달려 있었다. 복도 끝에서 항로표를 끼고 달려오는 트랭크스가 보였다.'
+          ],
+          choices: [
+            { t: '손전등으로 같은 박자의 불빛을 돌려보낸다', go: '@back', do: { flag: 'earthLamp' } },
+            { t: '트랭크스를 불러 작은 우주선의 위치를 짚어 준다', go: '@back', do: { flag: 'earthEscort' } },
+            { t: '항로표를 창에 펴고 오반과 함께 가야 할 길을 짚어 준다', need: { trait: { sense: 1 } }, go: '@back', do: { flag: 'earthChart', xp: 1 } }
+          ]
+        }
+      }
+    },
     bellCrab: {
       name: '종을 멘 집게',
       types: ['water', 'road', 'beast'],

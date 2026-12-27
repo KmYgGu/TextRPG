@@ -54,7 +54,17 @@
   };
 
   // ── 조건: 만족하면 null, 아니면 막힌 이유(글) ──
+  R.combatTier = function (s) {
+    const weapon = R.equipped(s, 'weapon');
+    const damage = R.ITEMS[weapon?.id]?.dmg || 1;
+    const training = Math.max(R.lv(s, 'strength'), R.lv(s, 'shoot'), R.lv(s, 'focus'));
+    const score = (s.adv?.levels || 0) + training + R.lv(s, 'agility')
+      + (s.maxUp?.hp || 0) + (s.maxUp?.en || 0) + Math.max(0, damage - 1);
+    if (score >= R.RULES.COMBAT_TIER.strong) return 'strong';
+    return score >= R.RULES.COMBAT_TIER.normal ? 'normal' : 'weak';
+  };
   const CHECK = {
+    combatTier: (s, v) => R.combatTier(s) !== v && '전투 역량이 맞지 않음',
     hp: (s, v) => s.hp < v && `체력 ${v} 필요`,
     en: (s, v) => s.en < v && `${R.energyName(s)} ${v} 필요`,
     money: (s, v) => s.money < v && `돈 ${v} 필요`,
