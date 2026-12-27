@@ -90,9 +90,9 @@ RPG.addStoryPack({
 });
 
 RPG.addStoryPack({
-  id: 'earthSpring', series: 'earthVoyage', seriesName: '전설의 슈퍼 사이어인!', revision: 3, legacyFlagPrefix: 'earth',
+  id: 'earthSpring', series: 'earthVoyage', seriesName: '전설의 슈퍼 사이어인!', revision: 4, legacyFlagPrefix: 'earth',
   name: '별이 사라지기 전', cover: 'earthSpring',
-  desc: '지구의 꽃놀이에 우주선 한 척이 내려왔다. 왕자를 모시러 왔다는 사내는 왜 귀환 명단을 숨길까?',
+  desc: '꽃놀이가 한창인 지구에 커다란 우주선이 내려왔다. 남쪽 은하에서 피난 온 사람들이 사이어인의 왕자를 찾는다.',
   difficulty: 'early', gate: {}, opening: 0.2, chance: { base: 0.2, ramp: 0.15, max: 1 },
   entry: 'earthPicnic', chapter: 3, overnight: true, deadlineMinutes: 720,
   timeHintThresholds: [5, 10, 20],

@@ -303,13 +303,20 @@ const NG = (k) => { const p = PRE[k]; return p ? R.newGame({ weapon: p.weapon, t
     return s;
   };
   const royal = ['earthSon','earthLanding','earthSpeech','earthBoard','earthCabin','earthLand','earthYard'];
+  const landing = play('earthSon', 'earthLanding');
+  assert(landing.know.earthRefugees && landing.know.earthPrince);
+  const clerk = play('earthSon','earthLanding','earthRamp','earthSpeech','earthBoard','earthCabin','earthLand','earthGate','earthReturn');
+  assert(clerk.flags.earthClerk && clerk.flags.earthOpen);
+  const family = play('earthRadio','earthLanding','earthBroadcast', c => c.do?.flag === 'earthShared',
+    'earthBoard','earthCabin','earthLand','earthYard','earthSupper','earthWatch', c => c.do?.flag === 'earthFamily');
+  assert(family.end === 'earthWatch' && !R.count(family,'earthReel'));
   assert.strictEqual(play(...royal,'earthSupper','earthNight','earthRoyalEnd').end, 'earthRoyal');
   assert.strictEqual(play('earthLunch','earthChild','earthLanding','earthSpeech','earthBoard','earthStay').end, 'earthRemain');
   const warning = play('earthSon','earthLanding','earthSpeech','earthBoard','earthPiccolo','earthCabin','earthLand','earthGate','earthReturn');
-  assert(warning.flags.earthReported && warning.flags.earthOpen && warning.know.earthComet);
+  assert(warning.flags.earthReported && warning.flags.earthOpen && warning.know.earthRelay);
   const previous = play('earthLunch','earthChild');
   assert(previous.know.earthGoku && !previous.know.earthAlias);
-  previous.adv.packRevision = 2;
+  previous.adv.packRevision = 3;
   assert.strictEqual(R.migrate(previous).scene, 'earthPicnic');
   assert(!previous.know.earthGoku && !previous.flags.earthMetGoku);
   const recorded = ['earthRadio','earthLanding','earthSpeech','earthBoard','earthCabin','earthLand'];
@@ -317,7 +324,7 @@ const NG = (k) => { const p = PRE[k]; return p ? R.newGame({ weapon: p.weapon, t
   assert(tape.flags.earthPlayed && tape.flags.earthFreed && tape.end === 'earthWatch');
   R.leavePack(tape);
   assert(!tape.know.earthVoice && R.count(tape, 'earthReel') === 1);
-  const deal = play('earthRadio','earthLanding','earthDenial', c => c.do?.flag === 'earthSold',
+  const deal = play('earthRadio','earthLanding','earthBroadcast', c => c.do?.flag === 'earthShared',
     'earthBoard','earthJob','earthCabin','earthLand','earthYard','earthSupper','earthFatherRoom','earthAgentEnd');
   assert(deal.end === 'earthAgent' && !R.count(deal, 'earthReel'));
   const flower = play(...royal,'earthSupper','earthBrolyRoom','earthFlowerEnd');
