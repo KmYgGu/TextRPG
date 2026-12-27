@@ -17,6 +17,11 @@
 //   follows     { 팩: [결말…] } — 그 팩이 이 결말로 끝나면 길을 거치지 않고 곧장 이 팩으로 들어간다
 RPG.addStoryPack({
   id: 'village',
+  series: 'blackCastle',
+  seriesName: '잔영 데일리 아리아',
+  cover: 'village',
+  seriesDesc: '아무도 이름을 묻지 않는 마을. 작은 모자를 쓴 여자가 빵을 건넨다.',
+  opening: 0.2, // 특성 소개 직후 마을 여정으로 바로 시작할 확률
   name: '이름 모를 마을',
   desc: '밤길 끝의 불빛. 이름을 묻지 않는 마을에서 하루를 보낸다.',
   difficulty: 'early',
@@ -49,6 +54,7 @@ RPG.addStoryPack({
 // [추가 2026-11-26] 2장(t-9). 이름·설명·첫 장면에서 목적지(산 위의 검은 성)를 말하지 않는다 — 소문과 도착으로 조금씩 드러난다(작가 요청)
 RPG.addStoryPack({
   id: 'aimlessRoad',
+  series: 'blackCastle',
   nights: true, // [추가 2026-11-28] 이 팩 안에서도 밤샘(잠 없이 새벽을 넘기면 기력 -1) — js/wander.js
   name: '목적지가 없는 길',
   desc: '어디로 이어지는지 아무도 말해 주지 않는 길. 걷다 보면 알게 될지도 모른다.',
@@ -68,6 +74,7 @@ RPG.addStoryPack({
 // 그 밖의 결말(두고 간 빵·돌아섬·안개에 밀려남)이나 2장 없이 들어오면 모집령부터 시작한다. 갈림은 data/chapter3.js 의 c3_start.
 RPG.addStoryPack({
   id: 'castleDoor',
+  series: 'blackCastle',
   name: '문이 열린 뒤',
   desc: '문이 열리면 긴 식탁이, 닫히면 산 아래의 종소리가 기다린다.',
   difficulty: 'mid',

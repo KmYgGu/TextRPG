@@ -69,6 +69,9 @@
       const chapter = R.CHAPTERS[p.chapter];
       if (!Number.isInteger(p.chapter) || !chapter) E('팩 ' + id + '의 장 번호가 잘못됨');
       else has(chapter.scenes, p.entry, '시작 장면(팩 ' + id + ')');
+      if (p.cover) has(R.ART, p.cover, '팩 표지(' + id + ')');
+      if (p.opening !== undefined && (!Number.isFinite(p.opening) || p.opening < 0 || p.opening > 1)) E('팩 ' + id + '의 시작 확률 범위 오류');
+      if (p.series !== undefined && (typeof p.series !== 'string' || !p.series.trim())) E('팩 ' + id + '의 연작 이름 오류');
       if (p.returnTo) has(R.WANDER.scenes, p.returnTo, '돌아갈 길(팩 ' + id + ')');
       for (const k of ['unlock', 'after']) if (p[k]) {
         has(R.STORYPACKS, p[k], '선행 팩(' + id + ')');

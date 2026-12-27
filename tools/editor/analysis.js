@@ -55,7 +55,7 @@ globalThis.flowTools = function (C, api, nodes, wires, choose, selected, center)
       const src=R.STORYPACKS[prev];
       if(!src)continue;
       for(const [key,sc] of Object.entries(R.CHAPTERS[src.chapter]?.scenes||{}))
-        if(ends.includes(sc.end)&&(C.scenes[key]||C.scenes[p.entry]))
+        if(ends.includes(sc.end)&&R.packLinks(prev,sc.end).includes(id)&&(C.scenes[key]||C.scenes[p.entry]))
           cross.push([C.scenes[key]?p.entry:key,src.name+' / '+sc.title+' → '+p.name]);
     }
   }

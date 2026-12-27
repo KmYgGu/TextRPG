@@ -203,3 +203,30 @@ body.hurtflash::before { content: ''; position: fixed; inset: 0; pointer-events:
 .dragghost { position: fixed; z-index: 60; width: 3.2rem; height: 3.2rem; pointer-events: none; transform: translate(-50%, -50%) scale(1.1); opacity: .9; box-shadow: 0 6px 18px #0008; }
 .slot.droptarget { outline: 2px dashed var(--gold); outline-offset: 2px; }
 .pouchlist { margin-top: .4rem; } .pouchlist .row { align-items: center; } .pouchlist .icon { width: 1.8rem; height: 1.8rem; font-size: 1.3rem; }
+
+/* 새 모험 — 연작 표지 */
+.story-header { position: relative; }
+.story-header h2 { padding-right: 6rem; }
+.story-header p { color: var(--dim); font: .88rem/1.6 var(--ui); word-break: keep-all; }
+.story-count { position: absolute; right: 0; top: .2rem; color: var(--gold); font: .82rem var(--ui); }
+.story-grid { display: grid; gap: .85rem; grid-template-columns: repeat(2, minmax(0, 1fr)); padding-top: .65rem; }
+.story-card { position: relative; display: flex; flex-direction: column; padding: 0; overflow: hidden; border-radius: .7rem; background: var(--panel); word-break: keep-all; overflow-wrap: anywhere; }
+.story-card:only-child { grid-column: 1 / -1; }
+.story-cover { width: 100%; aspect-ratio: 16 / 9; background: var(--tile); }
+.story-card:only-child .story-cover { aspect-ratio: 16 / 7; }
+.story-cover img { image-rendering: pixelated; }
+.story-mark { position: absolute; top: .6rem; right: .6rem; background: #12151bea; padding: .28rem .58rem; border-radius: 2rem; font: 600 .74rem var(--ui); color: var(--ink); }
+.story-card[aria-pressed=true] { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
+.story-card[aria-pressed=true] .story-mark { color: #241c10; background: #ecd08a; }
+.story-card[aria-pressed=false] .story-cover { filter: grayscale(.85) brightness(.65); }
+.story-size { font-size: .76rem; color: var(--gold); margin: .8rem .9rem .25rem; }
+.story-card strong { font-size: 1.08rem; margin-inline: .9rem; }
+.story-card small { margin: .4rem .9rem 1rem; line-height: 1.65; color: #bbbcc0; }
+.story-actions { display: grid; grid-template-columns: 1fr 3fr; gap: .6rem; }
+.story-actions button { text-align: center; }
+.story-actions button:last-child { background: var(--tile); border-color: var(--gold); color: var(--gold); }
+@media (max-width: 28rem) {
+  .story-grid { gap: .55rem; }
+  .story-card:not(:only-child) strong { font-size: .95rem; }
+  .story-card:not(:only-child) .story-cover { aspect-ratio: 4 / 3; }
+}

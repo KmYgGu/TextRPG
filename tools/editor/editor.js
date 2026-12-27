@@ -641,12 +641,19 @@
       const inp = (k, ph) => h('input', { class: 'grow', value: p[k] ?? '', placeholder: ph || '', oninput: (e) => { if (e.target.value === '') delete p[k]; else p[k] = e.target.value; touch(); } });
       const box = h('div', { class: 'card', 'data-id': p.id }, h('div', { class: 'cardtop' }, h('h3', {}, p.name || p.id, h('small', { class: 'hint' }, ' ' + p.id)), h('span', { class: 'push' }),
         rawBtn(key, '원문'), btn('↑', () => { if (i) { [P[i - 1], P[i]] = [P[i], P[i - 1]]; touch(true); } }), btn('✕', () => { if (confirm(`'${p.name}' 팩을 지울까요?`)) { P.splice(i, 1); touch(true); } }, 'mini del')));
-      const raw = rawBox(key, { title: '팩 원문', hint: 'gate, chance, unlock, after, follows, encounters, exclude … 모든 칸(스토리팩_구조.md).', get: () => p, set: (v) => RAW.replace(p, v) });
+      const raw = rawBox(key, { title: '팩 원문', hint: 'series, opening, gate, chance, unlock, after, follows, encounters, exclude … 모든 칸(스토리팩_구조.md).', get: () => p, set: (v) => RAW.replace(p, v) });
       if (raw) { box.append(raw); return box; }
       box.append(row('이름', inp('name')), row('설명', inp('desc')),
         row('난이도', h('select', { onchange: (e) => { p.difficulty = e.target.value; touch(); } }, keys(DIFF).map(k => h('option', { value: k, selected: p.difficulty === k }, DIFF[k])))),
         row('시작 장면', inp('entry')), row('시작 시각', h('input', { type: 'time', value: p.entryTimeTo || '', oninput: (e) => { if (e.target.value) p.entryTimeTo = e.target.value; else delete p.entryTimeTo; touch(); } })),
         row('장 파일 순서', h('input', { type: 'number', min: 0, max: Math.max(0, chapters - 1), value: p.chapter ?? 0, oninput: (e) => { p.chapter = Number(e.target.value) || 0; touch(); } }), h('span', { class: 'hint' }, '0 = chapter1.js')),
+        row('연작 이름표', inp('series', '예: blackCastle')),
+        row('카드 제목', inp('seriesName', '연작 첫 장에 지정')),
+        row('카드 표지', inp('cover', '그림 이름표 (예: village)')),
+        row('카드 소개', inp('seriesDesc', '새 모험에 보이는 소개글')),
+        row('시작 추첨 확률(%)', h('input', { type: 'number', min: 0, max: 100, step: 'any', value: (p.opening || 0) * 100, oninput: e => { p.opening = R.clamp(Number(e.target.value), 0, 100) / 100; touch(); } })),
+        row('같이 켰을 때 먼저 끝낼 팩', inp('after', '팩 이름표')),
+        h('p', { class: 'hint' }, '시작 추첨에도 난이도 문턱이 적용됩니다. 결말별 연결은 원문의 follows에서 지정합니다. 같은 연작의 연결이 우선합니다.'),
         row('먼저 끝낼 팩(잠금)', inp('unlock', '팩 이름표')), h('p', { class: 'hint' }, `팩 안에서만 나오는 인카운트 ${(p.encounters || []).length}개 · 나머지 칸은 [원문]`));
       return box;
     };

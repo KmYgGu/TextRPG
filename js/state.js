@@ -28,7 +28,8 @@
     if (w) R.give(s, w, 1);
     if (o.with) Object.assign(s, R.copy(o.with)); // [수정 2026-11-26] 떠돌이 모드 표시(s.wander) — 첫 장면의 체크포인트에도 들어가게 먼저 둔다
     if (o.prepareTest) o.prepareTest(s);
-    R.enter(s, o.start || R.START_SCENE);
+    if (o.startAdventure) o.startAdventure(s, rnd);
+    else R.enter(s, o.start || R.START_SCENE);
     return s;
   };
 
@@ -207,7 +208,8 @@
     s.mode = 'scene'; s.scene = id;
     // 길 선택 화면 대신 만남의 첫 장면에서 효과 적용 전에 저장한다.
     const encounter = R.encOf(id);
-    if (sc.checkpoint || (encounter && s.adv && !s.adv.cur && s.detour === 'wander:road' && id === R.encKey(encounter, R.ENCOUNTERS[encounter].start) && s.checkpoint?.scene !== id)) {
+    const packStart = s.adv?.cur && s.checkpoint?.adv?.cur !== s.adv.cur;
+    if (sc.checkpoint || packStart || (encounter && s.adv && !s.adv.cur && s.detour === 'wander:road' && id === R.encKey(encounter, R.ENCOUNTERS[encounter].start) && s.checkpoint?.scene !== id)) {
       const snap = copy(Object.assign({}, s, { checkpoint: null, log: [], notes: [] }));
       s.checkpoint = snap;
     }

@@ -168,6 +168,80 @@ const NG = (k) => { const p = PRE[k]; return p ? R.newGame({ weapon: p.weapon, t
   assert(R.act(s, 'flee', () => 0) && s.scene === 'square');
 }
 
+// 테스트에만 있는 독립 연작. 실제 장면·해금 기록에는 남기지 않는다.
+{
+  const B = 'testB1', A = 'village', A2 = 'aimlessRoad', A3 = 'castleDoor';
+  const start = (packs, r = 0.9) => R.newAdventure({ packs, weapon: 'sabre', traits: {} }, () => r);
+  const finish = (s, id, end, r = 0.9) => {
+    const C = R.CHAPTERS[R.STORYPACKS[id].chapter];
+    R.enter(s, Object.keys(C.scenes).find(k => C.scenes[k].end === end));
+    assert(R.leavePack(s, () => r));
+  };
+  R.addChapter({ title: '시험 B', start: 'testBStart', scenes: {
+    testBStart: { title: '첫 장면', text: ['다른 곳'], choices: [{ t: '마친다', go: 'testBEnd' }] },
+    testBEnd: { title: '마지막', text: ['끝'], end: 'testBEnding' }
+  }, ends: { testBEnding: { name: '시험 끝', desc: '끝' } } });
+  R.addStoryPack({ id: B, series: 'testB', name: '시험 B', chapter: R.CHAPTERS.length - 1,
+    difficulty: 'early', entry: 'testBStart', opening: 0.2, chance: { base: 0.2, ramp: 0.15 },
+    follows: { village: ['road', 'castle'], aimlessRoad: ['gateTwo', 'gateAlone'] } });
+  try {
+    assert.deepStrictEqual(R.validate(), []);
+    const cleared = { cleared: { village: 1, aimlessRoad: 1 } };
+    const cards = R.storyCards(cleared);
+    const aria = cards.find(c => c.id === 'blackCastle');
+    assert.strictEqual(aria.name, '잔영 데일리 아리아');
+    assert.deepStrictEqual(aria.available, [A, A2, A3]);
+    assert.strictEqual(cards.filter(c => c.id === 'blackCastle').length, 1);
+    const off = R.newSeriesAdventure(['testB'], {}, () => 0.85);
+    assert.deepStrictEqual(Object.keys(off.adv.packs), [B]);
+    assert.deepStrictEqual(R.adoptUnlocked(off, {}, cleared), []);
+    assert.deepStrictEqual(R.newSeriesAdventure([], cleared).adv.packs, {});
+    const on = R.newSeriesAdventure(['blackCastle'], {}, () => 0.85);
+    assert.deepStrictEqual(on.adv.packs, { village: 'wait' });
+    assert.deepStrictEqual(R.adoptUnlocked(on, {}, { cleared: { village: 1 } }), [A2]);
+    assert.deepStrictEqual(Object.keys(R.newSeriesAdventure(['blackCastle'], cleared).adv.packs), [A, A2, A3]);
+    const s = start([B, A, A2, A3], 0);
+    assert.strictEqual(s.scene, 'testBStart');
+    assert.strictEqual(s.log.length, 1);
+    assert.strictEqual(R.retry(s).adv.cur, B);
+    assert.strictEqual(R.rollPack(s, () => 0), null);
+    finish(s, B, 'testBEnding', 0);
+    assert.strictEqual(s.adv.cur, A);
+    assert(s.flags.end_testB1_testBEnding && s.adv.packs[B] === 'done');
+    const t = start([A, B, A2], 0);
+    assert.strictEqual(t.adv.cur, A);
+    finish(t, A, 'road');
+    assert(t.adv.cur === B && t.adv.packs[A2] === 'wait' && t.flags.end_village_road);
+    assert.strictEqual(R.retry(t).scene, 'testBStart');
+    const u = R.migrate(JSON.parse(JSON.stringify(t)));
+    u.adv.encs = 20; u.adv.levels = 1;
+    finish(u, B, 'testBEnding', 0);
+    assert.strictEqual(u.adv.cur, A2);
+    for (const end of ['gateTwo', 'gateAlone']) {
+      const v = start([B, A3, A2, A]);
+      assert.strictEqual(v.scene, 'wander:start');
+      assert.deepStrictEqual(v.adv.tries, {});
+      R.enterPack(v, A); v.flags.metWoman = true;
+      finish(v, A, 'castle', 0);
+      assert.strictEqual(v.adv.cur, A2);
+      finish(v, A2, end, 0);
+      assert.strictEqual(v.adv.cur, A3);
+      assert.strictEqual(v.adv.packs[B], 'wait');
+      assert.strictEqual(v.adv.steps, 0);
+    }
+    const w = start([A, B]);
+    const seq = [0, 0, 0.99];
+    assert.strictEqual(R.rollPack(w, () => seq.shift()), B);
+    assert.deepStrictEqual(w.adv.tries, { village: 1, testB1: 1 });
+    const z = start([A, B], 0);
+    finish(z, A, 'forest', 0);
+    assert.strictEqual(z.adv.cur, B);
+  } finally {
+    delete R.STORYPACKS[B]; R.CHAPTERS.pop();
+    delete R.SCENES.testBStart; delete R.SCENES.testBEnd; delete R.ENDS.testBEnding;
+  }
+}
+
 // ── 전투 규칙 ──
 const start = (bg, enemy, rnd) => { const s = NG(bg); R.startBattle(s, { enemy, win: 'nightWin', fled: 'endForest', talked: 'nightTalked', gone: 'nightTalked' }, rnd || (() => 0)); return s; };
 { // 빠른 쪽이 먼저, 느린 상대에게는 연달아

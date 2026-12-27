@@ -194,7 +194,7 @@
     fillChoices = s.mode === 'dead' ? (bar) => bar.append(
       button('직전 갈림길에서 다시', R.SCENES[s.checkpoint.scene].title, () => { s = R.retry(s); seen = 0; commit(); }))
       // [수정 2026-11-26] 죽음·결말 화면의 [처음으로] 뺌(작가: 첫 화면은 새 모험 말고는 의미가 없다. 도감은 위 상태 줄에서 연다). 결말에 이어 갈 팩이 없으면 [새 모험]
-      : s.mode === 'end' ? (bar) => { if (s.adv && (s.adv.cur || Object.values(s.adv.packs || {}).includes('wait'))) bar.append(button('다시 길로', '이 이야기를 마치고 모험을 이어 간다', () => { if (s.adv.cur) R.leavePack(s); else { s.mode = 'scene'; s.end = null; R.enter(s, 'wander:' + R.WANDER.after); } commit(); })); else bar.append(button('새 모험', '새 특성·무기로, 이야기 팩을 다시 골라 떠난다', packChooser)); } : sceneChoices; // [수정 2026-12-13] 팩 밖에서 끝난 결말이라도 기다리는 팩(새로 더해진 팩 포함)이 있으면 [다시 길로]
+      : s.mode === 'end' ? (bar) => { if (s.adv && (s.adv.cur || Object.values(s.adv.packs || {}).includes('wait'))) bar.append(button(R.nextPacks(s).length ? '다음 이야기로' : '다시 길로', '이 이야기를 마치고 모험을 이어 간다', () => { if (s.adv.cur) R.leavePack(s); else { s.mode = 'scene'; s.end = null; R.enter(s, 'wander:' + R.WANDER.after); } commit(); })); else bar.append(button('새 모험', '새 특성·무기로, 이야기 팩을 다시 골라 떠난다', packChooser)); } : sceneChoices; // [수정 2026-12-13] 팩 밖에서 끝난 결말이라도 기다리는 팩(새로 더해진 팩 포함)이 있으면 [다시 길로]
     // [수정 2026-11-26] 모험: 죽음 화면에 판 요약과 '새 모험'. 길 위의 요약 줄·[처음으로]는 뺐다(작가 요청 — 새로 하려면 설정의 [모험을 처음부터])
     if (s.adv && s.mode === 'dead') {
       const base = fillChoices, line = R.runSummary(s);
@@ -442,24 +442,45 @@
   function packChooser() {
     R.cancelTyping(); s = null; bagOpen = false; seen = 0; document.body.className = ''; $('foe').hidden = true; R.hideTip();
     renderStatus();
-    // [수정 2026-11-26] 잠긴 팩(unlock)은 켤 수 없다 — 🔒 와 여는 법만 보인다
-    const open = (id) => R.packUnlocked(id, meta);
-    const on = new Set((conf.packs || Object.keys(R.STORYPACKS)).filter(id => R.STORYPACKS[id] && open(id)));
-    $('main').innerHTML = '';
-    $('main').append(el('section', '', '<h2>새 모험</h2><p>함께 넣을 이야기를 고른다. 이야기는 길을 걷다 어느 날 시작된다.</p><p class="sys">아무것도 넣지 않으면 길 위의 만남만 끝없이 이어진다.</p>'));
-    fillChoices = (bar) => {
-      for (const id in R.STORYPACKS) {
-        const P = R.STORYPACKS[id];
-        if (!open(id)) { const b = button(`🔒 ${P.name}`, `「${(R.STORYPACKS[P.unlock] || {}).name || P.unlock}」을(를) 한 번 끝내면 열린다`, () => {}, true); b.classList.add('levelup', 'pack'); bar.append(b); continue; }
-        const b = button(`${on.has(id) ? '☑' : '☐'} ${P.name}`, `${P.desc || ''} · ${(R.PACK_DIFFICULTY[P.difficulty] || { name: '' }).name}`, () => { if (on.has(id)) on.delete(id); else on.add(id); fillChoices($('choices')); });
-        b.classList.add('levelup', 'pack'); b.setAttribute('aria-pressed', on.has(id)); bar.append(b);
-      }
-      bar.append(button('떠난다', on.size ? [...on].map(id => R.STORYPACKS[id].name).join(', ') : '이야기 없이 길만', () => {
-        conf.packs = [...on]; write(CONF, conf);
-        s = R.newAdventure({ packs: [...on] }); seen = 0; intro();
-      }), button('뒤로', '', title));
+    const cards = R.storyCards(meta);
+    const on = new Set(cards.filter(c => c.available.length && (conf.series
+      ? conf.series.includes(c.id) : !conf.packs || c.ids.some(id => conf.packs.includes(id)))).map(c => c.id));
+    const main = $('main'), grid = el('div', 'story-grid');
+    const header = el('section', 'story-header', '<h2>새 모험</h2><p>함께할 이야기를 고르세요. 여러 개를 선택할 수 있어요.</p>');
+    const count = el('span', 'story-count');
+    count.setAttribute('aria-live', 'polite');
+    header.append(count);
+    main.replaceChildren(header, grid);
+    main.scrollTop = 0;
+    for (const card of cards) {
+      const b = el('button', 'story-card'), mark = el('span', 'story-mark');
+      const art = R.artNode(card.cover, 'story-cover');
+      art.setAttribute('aria-hidden', 'true');
+      b.disabled = !card.available.length;
+      const update = () => {
+        b.setAttribute('aria-pressed', String(on.has(card.id)));
+        mark.textContent = b.disabled ? '잠김' : on.has(card.id) ? '✓ 선택됨' : '선택 안 함';
+      };
+      const prev = R.STORYPACKS[R.STORYPACKS[card.ids[0]].unlock];
+      const desc = b.disabled && prev ? '「' + prev.name + '」 완료 후 열림' : card.desc;
+      b.append(art, mark, el('span', 'story-size', '총 ' + card.ids.length + '장'),
+        el('strong', '', esc(card.name)), el('small', '', esc(desc || '')));
+      b.onclick = () => {
+        if (on.has(card.id)) on.delete(card.id); else on.add(card.id);
+        update(); fillChoices($('choices'));
+      };
+      update(); grid.append(b);
+    }
+    fillChoices = bar => {
+      count.textContent = on.size + ' / ' + cards.length + ' 선택';
+      const leave = button('떠난다', on.size ? '선택한 이야기와 길 위의 만남' : '이야기 없이 랜덤 인카운트만 진행', () => {
+        conf.series = [...on]; delete conf.packs; write(CONF, conf);
+        s = R.newSeriesAdventure(conf.series, meta); seen = 0; intro();
+      });
+      const actions = el('div', 'story-actions');
+      actions.append(button('뒤로', '', title), leave);
+      bar.replaceChildren(actions);
     };
-    fillChoices = ((f) => (bar) => { bar.innerHTML = ''; f(bar); })(fillChoices);
     renderDock();
   }
   // [수정 2026-11-26] 판 도중 처음으로(toTitle) 없앰 — 설정의 [모험을 처음부터]가 대신한다
