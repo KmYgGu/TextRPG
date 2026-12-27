@@ -123,7 +123,7 @@
     return G.used.has(src.scene + '#' + src.choice);
   }
 
-  R.outcomes = (c) => (c.shop ? [] : c.battle ? ['win', 'fled', 'talked', 'gone'].map(k => c.battle[k]) : c.chance ? [c.chance.win, c.chance.lose] : [c.go]);
+  R.outcomes = (c) => (c.shop ? [] : c.battle ? ['win', 'fled', 'talked', 'gone'].map(k => c.battle[k]) : c.chance ? [c.chance.win, c.chance.lose] : [c.go, ...[c.twist?.quietGo, c.twist?.luckyGo].filter(Boolean)]);
   R.lootOf = function (enemy) {
     const d = R.ENEMIES[enemy], o = Object.entries(Object.assign({}, d.items));
     for (const id in d.remains || {}) o.push([id, d.remains[id]]);

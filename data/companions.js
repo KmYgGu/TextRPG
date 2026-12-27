@@ -20,5 +20,11 @@ RPG.addCompanions({
       '*': { t: '{동행:이} 아는 샛길로 비켜 간다', do: { en: 1 } }
     },
     rest: { en: 1, t: '{동행:이} 불을 돋워 주었다' }
+  },
+  b1Trunks: {
+    name: '트랭크스',
+    pack: 'superSaiyan1',
+    with: { flag: 'b1TrunksCover', not: ['b1TrunksEscorts', 'b1TrunksSeparated'] },
+    ally: { p: 0.5, label: '트랭크스가 빈틈을 찔렀다', intro: '트랭크스가 몸을 낮췄다. “제가 옆을 맡을게요.”' }
   }
 });

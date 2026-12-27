@@ -35,7 +35,9 @@
     return c.length;
   };
   // 수리: 내구도 n 회복(최대까지). 회복한 수
-  R.repair = function (x, n) {
+  R.repairAllowed = (x, skill = 0) => skill >= (R.ITEMS[x.id].repairMinSkill || 0);
+  R.repair = function (x, n, skill = 0) {
+    if (!R.repairAllowed(x, skill)) return 0;
     const max = R.ITEMS[x.id].dur, was = x.dur;
     x.dur = Math.min(max, x.dur + n);
     return x.dur - was;

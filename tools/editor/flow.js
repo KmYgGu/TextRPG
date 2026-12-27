@@ -15,7 +15,11 @@
       const t = c.t || '(빈 선택지)', cond = c.show || c.need ? 'cond' : '';
       if (c.battle) [['win', '이김'], ['fled', '도망'], ['talked', '회유'], ['gone', '상대가 달아남']].forEach(([k, n]) => o.push({ to: c.battle[k], label: `${t} → ${n}`, kind: 'battle' }));
       else if (c.chance) { o.push({ to: c.chance.win, label: `${t} → 성공 ${Math.round(c.chance.p * 100)}%`, kind: 'chance' }, { to: c.chance.lose, label: `${t} → 실패`, kind: 'chance' }); }
-      else if (c.shop === undefined) o.push({ to: c.go, label: t, kind: cond });
+      else if (c.shop === undefined) {
+        o.push({ to: c.go, label: t, kind: cond });
+        if (c.twist?.quietGo) o.push({ to: c.twist.quietGo, label: t + ' → 무효', kind: 'chance' });
+        if (c.twist?.luckyGo) o.push({ to: c.twist.luckyGo, label: t + ' → 뜻밖의 행운', kind: 'chance' });
+      }
     });
     return o;
   }
@@ -27,7 +31,7 @@
     const cond = (c) => { if (!c) return; keys(c.item).forEach(i => add('items', i, '?')); list(c.know).forEach(i => add('knowledge', i, '?')); list(c.not).forEach(i => { if (R.KNOWLEDGE[i]) add('knowledge', i, '?'); }); };
     eff(sc.on);
     (sc.text || []).forEach(b => b && cond(b.if));
-    (sc.choices || []).forEach(c => { eff(c.do); cond(c.show); cond(c.need); if (c.shop) add('shops', c.shop, ''); if (c.battle) add('enemies', c.battle.enemy, ''); if (c.hpDeath) add('deaths', c.hpDeath, ''); });
+    (sc.choices || []).forEach(c => { eff(c.do); eff(c.twist?.reward); cond(c.show); cond(c.need); if (c.shop) add('shops', c.shop, ''); if (c.battle) add('enemies', c.battle.enemy, ''); if (c.hpDeath) add('deaths', c.hpDeath, ''); });
     if (sc.hpDeath) add('deaths', sc.hpDeath, '');
     if (sc.death) add('deaths', sc.death, '');
     if (sc.end) add('ends', sc.end, '');

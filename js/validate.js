@@ -52,6 +52,11 @@
       (sc.choices || []).forEach((c) => {
         if (!c.t) E('글이 빈 선택지');
         cond(c.show); cond(c.need); eff(c.do);
+        if (c.battle?.levelScaled !== undefined && typeof c.battle.levelScaled !== 'boolean') E('전투 레벨 보정은 참 또는 거짓');
+        if (c.twist) {
+          eff(c.twist.reward);
+          for (const k of ['quietGo', 'luckyGo']) if (c.twist[k]) to.push(c.twist[k]);
+        }
         if (c.hpDeath) has(R.DEATHS, c.hpDeath, '죽음');
         if (c.chance && (!Number.isFinite(c.chance.p) || c.chance.p < 0 || c.chance.p > 1)) E('선택지 확률이 0~100% 밖');
         if (c.chance && c.chance.trait) has(R.TRAITS, c.chance.trait, '특성');
@@ -70,6 +75,7 @@
       if (!Number.isInteger(p.chapter) || !chapter) E('팩 ' + id + '의 장 번호가 잘못됨');
       else has(chapter.scenes, p.entry, '시작 장면(팩 ' + id + ')');
       if (p.cover) has(R.ART, p.cover, '팩 표지(' + id + ')');
+      if (p.revision !== undefined && (!Number.isInteger(p.revision) || p.revision < 1)) E('팩 ' + id + '의 원고 버전 오류');
       if (p.opening !== undefined && (!Number.isFinite(p.opening) || p.opening < 0 || p.opening > 1)) E('팩 ' + id + '의 시작 확률 범위 오류');
       if (p.series !== undefined && (typeof p.series !== 'string' || !p.series.trim())) E('팩 ' + id + '의 연작 이름 오류');
       if (p.returnTo) has(R.WANDER.scenes, p.returnTo, '돌아갈 길(팩 ' + id + ')');
@@ -111,7 +117,11 @@
       if (!out2) E('원래 가려던 곳(@back)으로 돌아갈 길이 없음');
     }
     at = null;
-    for (const id in R.ITEMS) { if (R.ITEMS[id].price > R.RULES.MAX_PRICE) E(`아이템 ${id}: 가격 초과`); has(R.ART, R.ITEMS[id].art || id, `그림(아이템 ${id})`); }
+    for (const [id, d] of Object.entries(R.ITEMS)) {
+      if (d.price > R.RULES.MAX_PRICE) E(`아이템 ${id}: 가격 초과`);
+      has(R.ART, d.art || id, `그림(아이템 ${id})`);
+      if (d.repairMinSkill !== undefined && (!d.dur || !['weapon', 'armor'].includes(d.equip) || !Number.isInteger(d.repairMinSkill) || d.repairMinSkill < 1 || d.repairMinSkill > 5)) E(`아이템 ${id}: 최소 수리 솜씨는 내구도가 있는 장비에 1~5로 지정`);
+    }
     for (const id in R.AFFIXES) for (const k in R.AFFIXES[id].traits || {}) has(R.TRAITS, k, '특성');
     for (const id in R.ENEMIES) R.ENEMIES[id].actions.forEach(a => { if (a.elem) has(R.ELEMENTS, a.elem, '속성'); });
     for (const id in R.ENEMIES) (R.ENEMIES[id].weak || []).forEach(x => has(R.ELEMENTS, x, '약점 속성')); // [추가 2026-11-27]

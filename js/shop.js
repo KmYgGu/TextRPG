@@ -83,6 +83,7 @@
     const max = R.ITEMS[x.id].dur;
     if (!max || !['weapon', 'armor'].includes(R.ITEMS[x.id].equip)) return '고칠 것이 아님';
     if (x.dur >= max) return '멀쩡하다';
+    if (!R.repairAllowed(x, R.SHOPS[s.shop]?.repair || 0)) return '이 장비를 손볼 기술이 없다';
     return s.money < R.RULES.REPAIR.price ? '돈 부족' : null;
   };
   R.repairAt = function (s, uid) {
@@ -90,7 +91,8 @@
     if (!x || R.repairBlock(s, x)) return 0;
     const p = R.RULES.REPAIR.price;
     s.money -= p; R.shopState(s, s.shop).money += p;
-    return R.repair(x, R.RULES.REPAIR.bySkill[R.clamp(R.SHOPS[s.shop].repair, 0, 5)]);
+    const skill = R.clamp(R.SHOPS[s.shop].repair, 0, 5);
+    return R.repair(x, R.RULES.REPAIR.bySkill[skill], skill);
   };
   // 훔치기: 한 상인에게 한 번. 들키면 거래가 끊기고 수배가 오른다.
   R.stealChance = (s) => R.odds(s, R.RULES.SHOP.stealBase, R.mod(s, 'steal'));

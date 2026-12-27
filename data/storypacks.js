@@ -103,11 +103,11 @@ RPG.addStoryPack({
 RPG.addStoryPack({
   id: 'superSaiyan1', series: 'superSaiyan',
   seriesName: '전설의 슈퍼 사이어인!', cover: 'b1Cover',
-  seriesDesc: '별들이 사라지는 우주. 새로운 왕국을 찾아 떠나는 사람들을 만난다.',
-  name: '별이 사라지기 전', desc: '1장 · 남쪽 은하에서 지구로 향하는 마지막 대피정.',
+  seriesDesc: '꺼지는 항로의 마지막 우편물. 도착한 곳에는 있어서는 안 될 이름이 적혀 있다.',
+  name: '빈자리에 이름을', desc: '1장 · 사라지는 별과 마지막 배, 그리고 이름이 바뀐 승선부.',
   difficulty: 'early', gate: {}, opening: 0.2,
   chance: { base: 0.2, ramp: 0.15, max: 1 },
-  entry: 'b1_start', chapter: 4, overnight: true, deadlineMinutes: 720,
+  entry: 'b1_start', chapter: 4, overnight: true, deadlineMinutes: 720, revision: 2, legacyFlagPrefix: 'b1',
   follows: { village: ['road', 'forest'] },
   returnTo: 'after', encounters: [], exclude: []
 });

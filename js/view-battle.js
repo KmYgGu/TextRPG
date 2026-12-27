@@ -117,7 +117,7 @@
     box.append(head, acts, line);
     return {
       vital: (hp, en) => {
-        vital.innerHTML = `체력 ${pips(hp, d.hp, 'hp')} <span class="gap"></span>기력 ${pips(en, d.en, 'en')}`;
+        vital.innerHTML = `체력 ${pips(hp, R.battleMax(s, 'hp'), 'hp')} <span class="gap"></span>기력 ${pips(en, R.battleMax(s, 'en'), 'en')}`;
         const pv = box._pv; // [추가 2026-11-28] 줄어든 점이 꺼지고, 맞으면 초상이 흔들린다
         if (pv) { R.flashPips(vital.querySelector('.pips.hp'), pv[0], hp); R.flashPips(vital.querySelector('.pips.en'), pv[1], en); if (hp < pv[0]) R.shake(icon); }
         box._pv = [hp, en];

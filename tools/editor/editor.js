@@ -340,7 +340,7 @@
     const fix = (o, k) => { if (o && o[k] === old) o[k] = id; };
     for (const k in D.scenes) {
       (D.scenes[k].timed || []).forEach(x => fix(x, 'go'));
-      (D.scenes[k].choices || []).forEach(c => { fix(c, 'go'); ['win', 'lose'].forEach(n => fix(c.chance, n)); ['win', 'fled', 'talked', 'gone'].forEach(n => fix(c.battle, n)); });
+      (D.scenes[k].choices || []).forEach(c => { fix(c, 'go'); ['win', 'lose'].forEach(n => fix(c.chance, n)); ['quietGo', 'luckyGo'].forEach(n => fix(c.twist, n)); ['win', 'fled', 'talked', 'gone'].forEach(n => fix(c.battle, n)); });
     }
     for (const sc of Object.values(D.scenes)) for (const r of sc.route || []) fix(r, 'go');
     for (const d of Object.values(D.decks || {})) d.cards = d.cards.map(x => x === old ? id : x);
@@ -434,7 +434,8 @@
     if (kind === 'shop') box.append(h('div', { class: 'row' }, h('label', {}, '상인'), selectFrom(keys(R.SHOPS), c.shop, (v) => { c.shop = v; touch(); }, k => R.SHOPS[k].name)));
     if (kind === 'chance') box.append(h('div', { class: 'row' }, h('label', {}, '성공 확률(%)'), h('input', { type: 'number', min: 0, max: 100, value: Math.round(c.chance.p * 100), oninput: (e) => { c.chance.p = R.clamp(Number(e.target.value) || 0, 0, 100) / 100; touch(); } })), h('div', { class: 'row' }, h('label', {}, '돕는 특성'), h('select', { onchange: (e) => { if (e.target.value) c.chance.trait = e.target.value; else delete c.chance.trait; touch(); } }, [h('option', { value: '' }, '없음'), ...keys(R.TRAITS).map(k => h('option', { value: k, selected: c.chance.trait === k }, R.TRAITS[k].name))]), h('span', { class: 'hint' }, '한 단계마다 +10%')), sceneInput(c.chance, 'win', '성공하면'), sceneInput(c.chance, 'lose', '실패하면'));
     if (kind === 'battle') box.append(h('div', { class: 'row' }, h('label', {}, '상대'), selectFrom(keys(R.ENEMIES), c.battle.enemy, (v) => { c.battle.enemy = v; touch(); }, (k) => R.ENEMIES[k].name)),
-      ...[['win', '이기면'], ['fled', '내가 도망치면'], ['talked', '회유하면'], ['gone', '상대가 달아나면']].map(x => sceneInput(c.battle, x[0], x[1])));
+      ...[['win', '이기면'], ['fled', '내가 도망치면'], ['talked', '회유하면'], ['gone', '상대가 달아나면']].map(x => sceneInput(c.battle, x[0], x[1])),
+      h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: !!c.battle.levelScaled, onchange: e => { if (e.target.checked) c.battle.levelScaled = true; else delete c.battle.levelScaled; touch(); } }), '성장 횟수에 맞춰 적 체력·기력을 보정한다'));
     if (kind === 'battle' || kind === 'shop') delete c.enc;
     box.append(rules(c, 'do', EFF, '효과 (돈·기력·아이템이 줄면 저절로 조건이 된다)'));
     // [수정 2026-11-27] 조건·인카운트는 쓰고 있거나 [더 보기]를 눌렀을 때만 펼친다
@@ -692,7 +693,7 @@
   function lastArea() { const a = [...document.querySelectorAll('#form textarea')].pop(); if (a) a.focus(); }
   function drawWarn() { const w = $('warn'); if (w) w.replaceChildren(...errs.filter(e => e.scene === curKey()).map(e => h('p', { class: 'warn' }, '⚠ ' + e.msg))); }
   function links(sc) { const to = []; (sc.route || []).forEach(r => { if (r.deck) to.push(...((R.DECKS[r.deck] || {}).cards || [])); else to.push(r.go); }); // [수정 2026-11-26] 갈림 장면
-    (sc.timed || []).forEach(x => to.push(x.go)); (sc.choices || []).forEach(c => { if (c.battle) to.push(c.battle.win, c.battle.fled, c.battle.talked, c.battle.gone); else if (c.chance) to.push(c.chance.win, c.chance.lose); else if (c.shop === undefined) to.push(c.go); }); return to; }
+    (sc.timed || []).forEach(x => to.push(x.go)); (sc.choices || []).forEach(c => to.push(...R.outcomes(c))); return to; }
 
   // ── 목록 탭 ──
   const num = (o, k) => ({ get: () => (o()[k] ?? ''), set: (v) => { if (v === '') delete o()[k]; else o()[k] = Number(v); } });
@@ -716,7 +717,7 @@
           ['쓰면 최대 기력', () => (x.use && x.use.maxEn) ?? '', (v) => { if (v === '') { if (x.use) delete x.use.maxEn; } else use().maxEn = Number(v); if (x.use && !keys(x.use).length) delete x.use; }, 'number'],
           ['값(구입가, 최대 3)', () => x.price ?? '', (v) => { if (v === '') delete x.price; else x.price = Number(v); }, 'number'],
           ['무기 피해', () => x.dmg ?? '', (v) => { if (v === '') { delete x.dmg; delete x.equip; delete x.dur; } else { x.dmg = Number(v); x.equip = 'weapon'; x.dur = x.dur || 3; } }, 'number'],
-          N('내구도', () => x, 'dur'), N('가지면 늘어나는 칸', () => x, 'slots')];
+          N('내구도', () => x, 'dur'), N('최소 수리 솜씨 (1~5, 일반 장비는 비움)', () => x, 'repairMinSkill'), N('가지면 늘어나는 칸', () => x, 'slots')];
       },
       // [추가 2026-11-28] 무기가 주는 기술(여럿). 근접 기술을 고르지 않으면 속성대로 센 공격 하나가 저절로 붙는다(R.ART_BY). 마법을 고르면 마법 무기
       extra: (x) => (x.equip !== 'weapon' ? [] : [h('div', { class: 'row' }, h('label', {}, '무기의 기술'), ...keys(R.SKILLS).map(k => { const on = (x.skills || []).includes(k), K = R.SKILLS[k]; return h('button', { type: 'button', class: 'mini toggle' + (on ? ' on' : ''), 'aria-pressed': String(on), title: K.type === 'magic' ? '마법: 마력만 쓴다' : '근접: 기력과 내구도를 쓴다', onclick: () => { const v = on ? x.skills.filter(y => y !== k) : (x.skills || []).concat(k); if (v.length) x.skills = v; else delete x.skills; touch(true); } }, (K.type === 'magic' ? '✦ ' : '') + K.name); }))])

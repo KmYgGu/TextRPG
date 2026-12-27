@@ -26,6 +26,7 @@
     GEAR: { affix: 0.2, curse: 0.1 }, // 이야기·전리품으로 얻은 장비에 추가 효과 / 저주가 붙을 확률
     REPAIR: { price: 1, bySkill: [0, 1, 2, 3, 4, 99] }, // 수리비와, 대장장이 솜씨(1~5)마다 회복하는 내구도
     MAX_PRICE: 3,
+    STORY_SCALE: { hpEvery: 2, hpMax: 3, enEvery: 3, enMax: 2 }, // 원작 진행의 지정 전투만 성장 횟수에 맞춘다
     TURN_BASE: 60,            // 다음 차례까지 = TURN_BASE / 이동속도
     TURN_TOKENS: 9,           // 차례 줄에 보일 최대 개수
     GUARD: 1,                 // 방어 시 받는 피해 감소

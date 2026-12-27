@@ -5,13 +5,17 @@
   const say = (s, t, k, sfx, ev) => s.battle.log.push({ t, k: k || '', sfx: sfx || undefined, ev: ev || undefined, // [수정 2026-11-27] sfx: 이 글이 나올 때의 효과음(js/sound.js) / [추가 2026-11-28] ev: 화면 움직임('break' 큰 공격 끊김)
     at: [s.hp, s.en, s.battle.hp, s.battle.en, s.money], n: s.battle.pN + s.battle.eN, q: R.turnQueue(s) });
   const enemyOf = (s) => R.ENEMIES[s.battle.id];
+  R.battleMax = (s, k) => s.battle[k === 'hp' ? 'maxHp' : 'maxEn'] ?? enemyOf(s)[k];
 
   R.startBattle = function (s, b, rnd) {
-    const d = R.ENEMIES[b.enemy];
+    const d = R.ENEMIES[b.enemy], lev = Math.max(0, s.adv?.levels || 0), scale = R.RULES.STORY_SCALE;
+    const extraHp = b.levelScaled ? Math.min(scale.hpMax, Math.floor(lev / scale.hpEvery)) : 0;
+    const extraEn = b.levelScaled ? Math.min(scale.enMax, Math.floor(lev / scale.enEvery)) : 0;
     s.mode = 'battle';
     s.battle = {
       id: b.enemy, win: b.win, fled: b.fled, talked: b.talked, gone: b.gone,
-      hp: d.hp, en: d.en, money: d.money || 0,
+      hp: d.hp + extraHp, en: d.en + extraEn, money: d.money || 0,
+      ...(b.levelScaled ? { maxHp: d.hp + extraHp, maxEn: d.en + extraEn } : {}),
       weapon: d.weapon ? { id: d.weapon, dur: d.dur } : null,
       items: Object.assign({}, d.items), guard: false, charged: false, tried: {},
       no: ++s.seq, pN: 0, eN: 0, pGuard: false, pT: step(s.speed), eT: step(d.speed), log: []
@@ -68,7 +72,7 @@
     },
     item: {
       cost: (b, a) => `${R.ITEMS[a.item].name} ${b.items[a.item] || 0}개`,
-      why: (b, a, d) => (!b.items[a.item] ? '다 씀' : b.hp >= d.hp && '다치지 않았음')
+      why: (b, a, d) => (!b.items[a.item] ? '다 씀' : b.hp >= (b.maxHp ?? d.hp) && '다치지 않았음')
     },
     flee: { cost: () => '', why: (b, a) => !(b.hp <= a.hpBelow || (!b.weapon && b.en <= 0)) && '아직 버팀' }
   };
@@ -106,7 +110,7 @@
     if (a.type === 'flee') { over(s, 'gone', { go: b.gone }); return; }
     if (a.type === 'item') {
       if (!--b.items[a.item]) delete b.items[a.item];
-      b.hp = Math.min(d.hp, b.hp + R.ITEMS[a.item].use.hp);
+      b.hp = Math.min(R.battleMax(s, 'hp'), b.hp + R.ITEMS[a.item].use.hp);
       say(s, `상대 체력 +${R.ITEMS[a.item].use.hp}`, 'hurt');
       return;
     }

@@ -284,44 +284,74 @@ const NG = (k) => { const p = PRE[k]; return p ? R.newGame({ weapon: p.weapon, t
 // B1: 독립 시작, 장면 갈림, 숨은 시간·의심, 이탈과 장비 보존.
 {
   const start = (traits = {}) => R.newAdventure({ packs: ['superSaiyan1'], traits, weapon: 'club' }, () => 0.1);
-  const go = (s, target, roll = 0.6) => {
-    const x = R.choices(s).find(x => !x.blocked && (x.c.go === target || x.c.chance?.win === target || x.c.chance?.lose === target));
-    assert(x && R.choose(s, x.i, () => roll), target);
+  const pick = (s, i, roll = 0.6) => {
+    const x = R.choices(s).find(x => x.i === i);
+    assert(x && !x.blocked && R.choose(s, i, () => roll), s.scene + '[' + i + ']');
+    return s;
   };
+  const run = (s, choices) => { choices.forEach(i => pick(s, i)); return s; };
+  const afterEarth = (s) => { pick(s, 2); assert.strictEqual(s.scene, 'b1_earth'); return s; };
+  const afterCourt = (s) => { run(afterEarth(s), [0, 0, 2, 0]); assert.strictEqual(s.scene, 'b1_court'); return s; };
+  const finishB = (s, end) => { assert.strictEqual(s.end, end); assert.strictEqual(s.mode, 'end'); };
   const a = start();
   assert.strictEqual(a.scene, 'b1_start');
   assert.strictEqual(a.adv.seriesDeadline - a.time, 720);
-  const escape = (s) => { go(s, 'b1_dockCheck'); go(s, 'b1_launchCheck'); go(s, 'b1_earthCheck'); };
-  escape(a);
-  assert.strictEqual(a.scene, 'b1_earth');
-  assert(a.know.b1South && !a.know.b1Broly);
-  go(a, 'b1_meal'); go(a, 'b1_prince'); go(a, 'b1_arrival'); go(a, 'b1_ship'); go(a, 'b1_cargo'); go(a, 'b1_land');
-  assert(R.count(a, 'b1Ration') === 1 && a.know.b1Vegeta);
-  go(a, 'b1_palace'); go(a, 'b1_crack'); go(a, 'b1_warningFriends'); go(a, 'b1_zEnd');
-  assert.strictEqual(a.end, 'b1Z');
+  run(afterCourt(a), [2, 0, 0]); finishB(a, 'b1Z');
+  assert(a.know.b1Vegeta);
   R.leavePack(a); assert.strictEqual(a.scene, 'wander:homecoming');
-  assert(R.count(a, 'b1Ration') === 1 && !a.know.b1Vegeta && a.adv.seriesDeadline == null);
-  const b = start(); escape(b); go(b, 'b1_meal'); go(b, 'b1_prince'); go(b, 'b1_arrival'); go(b, 'b1_offer'); go(b, 'b1_ship'); go(b, 'b1_cargo'); go(b, 'b1_land');
-  b.trust.b1Suspicion = 3; go(b, 'b1_palace'); assert.strictEqual(b.scene, 'b1_suspicious');
-  go(b, 'b1_audience'); go(b, 'b1_allegiance'); go(b, 'b1_allyEnd'); assert.strictEqual(b.end, 'b1AllyEnd');
-  const c = start(); c.time += 181; R.enter(c, 'b1_palace'); assert.strictEqual(c.scene, 'b1_late');
+  assert(!a.know.b1Vegeta && a.adv.seriesDeadline == null);
+  const b = run(afterCourt(start()), [1, 0, 0]); finishB(b, 'b1AllyEnd');
+  const c = start(); c.time += 181; R.enter(c, 'b1_courtcheck'); assert.strictEqual(c.scene, 'b1_lastguest');
+  const suspect = start(); suspect.trust.b1Suspicion = 2; R.enter(suspect, 'b1_courtcheck'); assert.strictEqual(suspect.scene, 'b1_underwatch');
   const d = start(); R.die(d, 'wounds'); assert(d.adv.packs.superSaiyan1 === 'lost' && d.scene === 'wander:homecoming' && d.hp === R.maxOf(d, 'hp'));
-  const e = start();
-  const pick = (s, i) => assert(R.choose(s, i, () => 0.6));
-  pick(e, 1); pick(e, 0); pick(e, 0);
-  assert.strictEqual(e.scene, 'b1_earth'); // 17분
-  assert(e.know.b1EscapeRecord);
-  const late = start(); pick(late, 0); pick(late, 1); pick(late, 1);
-  assert.strictEqual(late.end, 'b1EscapeFailed'); // 정확히 18분
-  assert.strictEqual(late.mode, 'end');
+  const late = run(start(), [1, 2, 1]); finishB(late, 'b1EscapeFailed');
   assert(R.leavePack(late, () => 0));
   assert.strictEqual(late.scene, 'wander:homecoming');
   assert.strictEqual(R.rollPack(late, () => 0), null);
-  const f = start({ strength: 5, agility: 4 }); R.enter(f, 'b1_crack'); go(f, 'b1_stopEnd', 0); assert.strictEqual(f.end, 'b1Stop');
-  const g = start(); R.enter(g, 'b1_retreat'); go(g, 'b1_waitEnd'); assert.strictEqual(g.end, 'b1Wait');
-  const h = start(); R.enter(h, 'b1_retreat'); go(h, 'b1_safe'); assert.strictEqual(h.end, 'b1Safe');
-  const j = start(); R.apply(j, { item: { b1Pass: 1 } }); R.enter(j, 'b1_evacuation'); go(j, 'b1_rescueEnd'); assert.strictEqual(j.end, 'b1Rescue');
-  R.leavePack(j); assert(R.count(j, 'b1Pass') === 1);
+  const weak = run(start(), [0, 1]); assert(!R.choices(weak).some(x => x.i === 0 && !x.blocked));
+  const galaxy = run(start({ strength: 5, agility: 4 }), [0, 1, 0, 0]); finishB(galaxy, 'b1GalaxySavedEnd');
+  const f = run(afterEarth(start({ eloquence: 2 })), [0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 0]); finishB(f, 'b1Stop');
+  const g = run(afterCourt(start()), [2, 3, 0]); finishB(g, 'b1Wait');
+  const h = run(afterEarth(start()), [1]); finishB(h, 'b1Safe');
+  const j = run(afterEarth(start()), [0, 1, 0, 0, 1, 0, 0, 0]); finishB(j, 'b1Rescue');
+  R.give(j, 'b1Pass', 1); R.leavePack(j); assert.strictEqual(R.count(j, 'b1Pass'), 1);
+  // Escape timing boundary, gated routes, battle scale and legacy-save compatibility.
+  for (const route of [[0, 2, 0], [1, 2, 0]]) assert.strictEqual(run(start(), route).scene, 'b1_earth');
+  for (const route of [[0, 2, 1], [1, 2, 1]]) finishB(run(start(), route), 'b1EscapeFailed');
+  const noPass = run(afterEarth(start()), [0, 0, 2, 1]);
+  assert.strictEqual(noPass.scene, 'b1_wharf');
+  assert(!R.choices(noPass).some(x => x.i === 1 && !x.blocked));
+  const noKnowledge = run(afterCourt(start()), [2]);
+  assert(!R.choices(noKnowledge).some(x => x.i === 1 && !x.blocked));
+  const scaled = (levels) => {
+    const s = start(); s.adv.levels = levels;
+    R.enter(s, 'b1_escort'); pick(s, 0);
+    return s;
+  };
+  const base = scaled(0), veteran = scaled(6), capped = scaled(99);
+  assert.strictEqual(R.battleMax(veteran, 'hp'), R.battleMax(base, 'hp') + 3);
+  assert.strictEqual(R.battleMax(veteran, 'en'), R.battleMax(base, 'en') + 2);
+  assert.strictEqual(R.battleMax(capped, 'hp'), R.battleMax(veteran, 'hp'));
+  assert.strictEqual(R.battleMax(R.migrate(JSON.parse(JSON.stringify(veteran))), 'hp'), R.battleMax(veteran, 'hp'));
+  for (const prepared of [false, true]) {
+    const s = afterCourt(start());
+    if (prepared) R.apply(s, { flag: 'b1PromisedRoll' });
+    pick(s, 3); pick(s, 0);
+    assert(R.act(s, 'flee', () => 0));
+    R.leaveBattle(s);
+    assert.strictEqual(s.scene, prepared ? 'b1_gateEscortDone' : 'b1_gateEscortLost');
+    assert(s.flags[prepared ? 'b1TrunksEscorts' : 'b1TrunksSeparated']);
+    assert(R.choices(s).some(x => x.c.go === 'b1_waitroom' && !x.blocked));
+  }
+  const old = afterCourt(start()); old.hp = 2; old.en = 1; R.give(old, 'b1Pass', 1);
+  delete old.adv.packRevision;
+  const migrated = R.migrate(JSON.parse(JSON.stringify(old)));
+  assert.strictEqual(migrated.scene, 'b1_start');
+  assert.strictEqual(migrated.hp, 2); assert.strictEqual(migrated.en, 1);
+  assert.strictEqual(R.count(migrated, 'b1Pass'), 1);
+  assert.strictEqual(migrated.adv.seriesDeadline - migrated.time, 720);
+  const oldEnd = run(afterEarth(start()), [1]); delete oldEnd.adv.packRevision;
+  finishB(R.migrate(JSON.parse(JSON.stringify(oldEnd))), 'b1Safe');
   assert.deepStrictEqual(R.packLinks('village', 'road'), ['superSaiyan1']);
   assert.deepStrictEqual(R.packLinks('village', 'castle'), ['aimlessRoad']);
   assert.deepStrictEqual(R.packLinks('aimlessRoad', 'gateTwo'), ['castleDoor']);

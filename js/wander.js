@@ -171,6 +171,7 @@
       switchMemory(s, 'series:' + seriesId(P));
     }
     s.adv.packs[id] = 'in'; s.adv.cur = id; s.detour = null;
+    if (P.revision) s.adv.packRevision = P.revision; else delete s.adv.packRevision;
     if (P.entryTimeTo) R.passTo(s, P.entryTimeTo);
     s.dayOff = R.dayOf(s) - 1; // 팩 안의 '그날 몇 시'(timed)는 들어간 날을 1일째로 센다
     s.notes.push({ t: `이야기가 시작된다 — ${P.name}`, k: 'good' });
@@ -202,6 +203,31 @@
     s.adv.packs[id] = 'wait'; s.adv.tries[id] = 0; s.adv.cur = null; s.detour = null; s.dayOff = 0;
     s.notes.push({ t: `이야기가 길 저편으로 멀어졌다 — ${P.name}`, k: '' });
     return nextEvent(s, Math.random, 60, false);
+  };
+  // 버전 전체를 올리지 않고 원고가 교체된 연작의 진행만 새 진입점으로 옮긴다.
+  const migrate = R.migrate;
+  R.migrate = function (sv) {
+    const s = migrate(sv), a = s?.adv, P = R.STORYPACKS[a?.cur];
+    if (!P?.revision || a.packRevision === P.revision) return s;
+    const scenes = R.CHAPTERS[P.chapter].scenes;
+    const ending = s.mode === 'end' && Object.keys(scenes).find(k => scenes[k].end === s.end);
+    a.packRevision = P.revision;
+    if (ending) { s.scene = ending; return s; } // 본 결말과 보상을 유지한다. 보상 효과를 다시 실행하지 않는다.
+    if (P.overnight) {
+      // 같은 모험과 장비를 유지하되 이전 원고의 임시 기억, 장면 상태, 카운트다운은 리셋한다.
+      if (a.outsideTime != null) s.time = a.outsideTime;
+      else { a.outsideTime = s.time; switchMemory(s, 'series:' + seriesId(P)); }
+      if (Number.isFinite(P.deadlineMinutes)) a.seriesDeadline = s.time + P.deadlineMinutes;
+      else delete a.seriesDeadline;
+      Object.assign(s, { know: {}, forgot: {}, recorded: {}, memSeq: 0 });
+    }
+    if (P.legacyFlagPrefix) for (const field of ['flags', 'trust']) {
+      for (const key of Object.keys(s[field] || {})) if (key.startsWith(P.legacyFlagPrefix)) delete s[field][key];
+    }
+    Object.assign(s, { mode: 'scene', death: null, end: null, battle: null, shop: null, detour: null, arrival: null, checkpoint: null, notes: [] });
+    s.notes.push({ t: '새로 쓰인 이 이야기의 첫 장면부터 이어갑니다.', k: 'sys' });
+    R.enterPack(s, P.id);
+    return s;
   };
   // 이야기 팩을 먼저 확인하고 모든 지형에서 한 사건을 뽑는다.
   const travel = R.travel;

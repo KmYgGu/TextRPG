@@ -154,7 +154,11 @@
       gain(w.id, 1, w.dur, extra);
     }
     if (e.purify) { const n = R.purify(s); note(n ? '들러붙어 있던 것이 떨어져 나갔다' : '아무 일도 일어나지 않았다', n ? 'good' : '', n ? 'purify' : null); }
-    if (e.repair) R.gearOn(s).forEach(x => { if (R.ITEMS[x.id].dur && R.repair(x, e.repair)) note(`${R.itemName(x)} 손질`, 'good', 'repair'); });
+    if (e.repair) R.gearOn(s).forEach(x => {
+      const max = R.ITEMS[x.id].dur; if (!max || x.dur >= max) return;
+      if (!R.repairAllowed(x)) note(`${R.itemName(x)}: 이 장비를 손볼 기술이 없다`);
+      else if (R.repair(x, e.repair)) note(`${R.itemName(x)} 손질`, 'good', 'repair');
+    });
     if (e.disarm) {
       s.bag.filter(x => R.ITEMS[x.id].equip === 'weapon' && !R.isStuck(s, x)).forEach(x => R.remove(s, x));
       note('무기를 모두 내놓았다', 'bad', 'item_lost');
@@ -246,7 +250,7 @@
   };
 
   // 별도 결과가 있는 사건과 단순한 관계 변화만 판정한다. 비용·보상을 적용하기 전이다.
-  function twistChoice(sc, c, rnd) {
+  function twistChoice(sc, c, rnd, inEncounter) {
     if (!c.go || c.chance || c.battle || c.shop || c.ally) return null;
     const trust = c.do?.trust;
     const trial = sc.trialTwist && trust?.deshTest;
@@ -268,8 +272,8 @@
     return {
       text: lucky ? story.lucky : story.quiet,
       effect: lucky ? (trial ? { trust: { deshTest: 1 } } : story.reward) : null,
-      // 시험 결과 장면의 관찰·단서 선택지와 이후 인카운트는 그대로 둔다.
-      replace: !!trial, go: trial ? c.go : '@back'
+      // 시험과 이야기 장면은 지정한 다음 장면을 사용한다. 기존 야외 인카운트만 길로 돌아간다.
+      replace: !!trial, go: (lucky ? story.luckyGo : story.quietGo) || (trial || !inEncounter ? c.go : '@back')
     };
   }
 
@@ -282,7 +286,7 @@
     const rec = { pick: R.say(s, c.t), notes: [] }; // [수정 2026-11-26] {가명}
     R.record(s, rec);
     const sc = R.SCENES[s.scene];
-    const twist = twistChoice(sc, c, rnd);
+    const twist = twistChoice(sc, c, rnd, !!R.encOf(s.scene));
     if (twist) {
       if (twist.effect) R.apply(s, twist.effect);
       rec.at = R.statusAt(s);
@@ -293,7 +297,8 @@
         R.record(s, { title: sc.title, text: [R.say(s, twist.text)], notes: s.notes, at: rec.at });
       } else rec.notes = s.notes;
       s.notes = [];
-      R.travel(s, twist.go, twist.text ? undefined : c.enc, rnd);
+      if (s.hp <= 0) R.die(s, c.hpDeath || 'wounds');
+      else R.travel(s, twist.go, twist.text ? undefined : c.enc, rnd);
       return true;
     }
     R.apply(s, c.do);
