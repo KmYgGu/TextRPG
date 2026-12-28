@@ -1,14 +1,19 @@
 // 이야기 편집기 서버. 이 컴퓨터 안에서만 열린다. (node tools/editor/server.js)
-// 읽고 쓰는 것: data/chapter*.js(?file= 로 고른다, 기본 chapter1.js), data/encounters.js, data/backup/, art/ 의 그림
+// 읽고 쓰는 것: data/A*.js, data/B*.js(?file= 로 고른다, 기본 A1.js), data/encounters.js, data/backup/, art/ 의 그림
 const http = require('http'), fs = require('fs'), path = require('path'), vm = require('vm'), crypto = require('crypto');
 const { spawn } = require('child_process');
 const { keepComments } = require('./comments.js'); // 저장해도 설명글(// …)을 지우지 않는다
 const ROOT = path.resolve(__dirname, '../..');
-const FILE = path.join(ROOT, 'data', process.env.CHAPTER || 'chapter1.js');
-// [수정 2026-11-26] 장 파일 고르기: ?file=chapter2.js (data 폴더의 chapter숫자.js 만)
-const CH_RE = /^chapter\d+\.js$/;
-const chapters = () => fs.readdirSync(path.join(ROOT, 'data')).filter(n => CH_RE.test(n)).sort((a, b) => parseInt(a.slice(7)) - parseInt(b.slice(7)));
-const fileOf = (name) => (name ? (CH_RE.test(name) && fs.existsSync(path.join(ROOT, 'data', name)) ? path.join(ROOT, 'data', name) : null) : FILE);
+const oldNames = ['A1','A2','A3','B1','B2'];
+const currentFile = name => name?.replace(/^chapter([1-5])\.js$/, (_, i) => oldNames[i-1]+'.js');
+const FILE = path.join(ROOT, 'data', currentFile(process.env.CHAPTER) || 'A1.js');
+// [수정 2026-11-26] 장 파일 고르기: ?file=A2.js (data 폴더의 연작 문자와 장 번호로 된 파일 만)
+const CH_RE = /^[A-Z]\d+\.js$/;
+const chapters = () => fs.readdirSync(path.join(ROOT, 'data')).filter(n => CH_RE.test(n)).sort((a, b) => a.localeCompare(b, 'en', {numeric:true}));
+const fileOf = (raw) => {
+  const name = currentFile(raw);
+  return name ? (CH_RE.test(name) && fs.existsSync(path.join(ROOT, 'data', name)) ? path.join(ROOT, 'data', name) : null) : FILE;
+};
 const PACKF = path.join(ROOT, 'data', process.env.STORYPACKS || 'storypacks.js'); // [추가 2026-11-27] 이야기 팩
 const ENCF = path.join(ROOT, 'data', process.env.ENCOUNTERS || 'encounters.js');
 const BACKUP = path.join(ROOT, 'data', 'backup'), ART = path.join(ROOT, 'art');
@@ -129,7 +134,9 @@ async function handle(req, res) {
   if (p === '/api/history' && req.method === 'GET') {
     const name = url.searchParams.get('file');
     if (![...chapters(), path.basename(ENCF), path.basename(PACKF)].includes(name)) return send(400, {error:'파일 이름 오류'});
-    const names = fs.existsSync(BACKUP) ? fs.readdirSync(BACKUP).filter(n => n.startsWith(name.slice(0,-3) + '_') && /^\w+_\d{8}_\d{6}(_\d+)?\.js$/.test(n)).sort().reverse() : [];
+    const names = fs.existsSync(BACKUP) ? fs.readdirSync(BACKUP).filter(n =>
+      currentFile(n.split('_')[0]+'.js') === name && /^\w+_\d{8}_\d{6}(_\d+)?\.js$/.test(n)
+    ).sort((a,b) => b.slice(b.indexOf('_')).localeCompare(a.slice(a.indexOf('_')))) : [];
     const id = url.searchParams.get('id');
     if (!id) return send(200, names);
     if (!names.includes(id)) return send(404, {error:'기록이 없습니다'});

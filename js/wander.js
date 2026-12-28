@@ -188,6 +188,10 @@
     // [수정 2026-11-26] follows: 이 결말에서 바로 이어지는 팩이 켜져 있으면 길을 거치지 않고 곧장 들어간다(1장 '성으로 가는 길' → 2장)
     if (P.overnight && s.adv.outsideTime != null &&
         !(next && R.STORYPACKS[next].overnight && R.STORYPACKS[next].series === P.series)) {
+      // 연작에서 이탈하면 같은 밤의 남은 장이 길에서 다시 열리지 않는다.
+      for (const k of Object.keys(s.adv.packs)) {
+        if (s.adv.packs[k] === 'wait' && seriesId(R.STORYPACKS[k]) === seriesId(P)) s.adv.packs[k] = 'lost';
+      }
       returnMorning(s);
       return true;
     }
@@ -207,6 +211,22 @@
   // 버전 전체를 올리지 않고 원고가 교체된 연작의 진행만 새 진입점으로 옮긴다.
 
   const migrate = R.migrate;
+  // B1에 착륙 이후 장면까지 들어 있던 저장과 체크포인트를 장면 그대로 이어 준다.
+  function splitVoyage(s) {
+    const a = s?.adv;
+    if (!a?.packs?.earthSpring || !R.STORYPACKS.earthKingdom) return;
+    if (a.packs.earthSpring === 'wait' || a.cur === 'earthSpring') a.packs.earthKingdom ??= 'wait';
+    if (a.cur === 'earthSpring' && a.packRevision === 4) {
+      if (s.detour === 'earthLand') s.detour = 'earthTouch';
+      if (R.CHAPTERS[R.STORYPACKS.earthKingdom.chapter].scenes[s.scene]) {
+        a.packs.earthSpring = 'done';
+        a.packs.earthKingdom = 'in';
+        a.cur = 'earthKingdom';
+        delete a.packRevision;
+      }
+    }
+    if (s.checkpoint) splitVoyage(s.checkpoint);
+  }
   // Remove retired story packs from older saves without resetting the remaining adventure.
   const retired = new Set(['lastPlatform', 'superSaiyan1']);
   const retiredSeries = new Set(['nightTransit', 'superSaiyan']);
@@ -243,6 +263,7 @@
     if (!s) return s;
     const active = removedPack(a?.cur);
     cleanRetired(s);
+    splitVoyage(s);
     if (active) {
       s.checkpoint = null; s.log = []; s.notes = []; s.shop = null;
       if (a.outsideTime == null) a.outsideTime = s.time;

@@ -1,6 +1,6 @@
 // node tools/check.js — 데이터 검사 + 전투 모의실험 + 무작위 완주
 const path = require('path'), assert = require('assert');
-['js/rules.js', 'js/time.js', 'data/art.js', 'data/common.js', 'data/gear.js', 'js/shop.js', 'js/chapter.js', 'js/encounter.js', 'data/encounters.js', 'data/chapter1.js', 'data/chapter2.js', 'data/chapter3.js', 'data/chapter4.js', 'js/inventory.js', 'js/gear.js', 'js/traits.js', 'js/state.js', 'js/battle.js', 'js/reach.js', 'js/validate.js', 'js/codex.js', 'data/origins.js', 'js/text-fx.js', 'js/sim.js', 'js/wander.js', 'data/wander.js', 'data/storypacks.js', 'js/companion.js', 'data/companions.js'].forEach(f => require(path.join(__dirname, '..', f)));
+['js/rules.js', 'js/time.js', 'data/art.js', 'data/common.js', 'data/gear.js', 'js/shop.js', 'js/chapter.js', 'js/encounter.js', 'data/encounters.js', 'data/A1.js', 'data/A2.js', 'data/A3.js', 'data/B1.js', 'data/B2.js', 'js/inventory.js', 'js/gear.js', 'js/traits.js', 'js/state.js', 'js/battle.js', 'js/reach.js', 'js/validate.js', 'js/codex.js', 'data/origins.js', 'js/text-fx.js', 'js/sim.js', 'js/wander.js', 'data/wander.js', 'data/storypacks.js', 'js/companion.js', 'data/companions.js'].forEach(f => require(path.join(__dirname, '..', f)));
 const R = globalThis.RPG, errs = [], E = (m) => errs.push(m);
 
 // ── 데이터 검사 ──
@@ -245,8 +245,8 @@ const NG = (k) => { const p = PRE[k]; return p ? R.newGame({ weapon: p.weapon, t
 
 // Deleted chapters must not appear in the game or prevent old saves from loading.
 {
-  assert.strictEqual(R.CHAPTERS.length, 4);
-  assert.deepStrictEqual(Object.keys(R.STORYPACKS), ['village', 'aimlessRoad', 'castleDoor', 'earthSpring']);
+  assert.strictEqual(R.CHAPTERS.length, 5);
+  assert.deepStrictEqual(Object.keys(R.STORYPACKS), ['village', 'aimlessRoad', 'castleDoor', 'earthSpring', 'earthKingdom']);
   assert.deepStrictEqual(R.storyCards({}).map(c => c.id), ['blackCastle', 'earthVoyage']);
   assert(!R.SCENES.nt_start && !R.SCENES.b1_start && !R.ITEMS.ntSeal && !R.ITEMS.b1Pass);
   assert.deepStrictEqual(R.packLinks('village', 'castle'), ['aimlessRoad']);
@@ -299,29 +299,94 @@ const NG = (k) => { const p = PRE[k]; return p ? R.newGame({ weapon: p.weapon, t
       const choice = R.choices(s).find(x => !x.blocked && (typeof target === 'function' ? target(x.c) : x.c.go === target));
       assert(choice && R.choose(s, choice.i, () => 0.5), target);
       s = R.migrate(JSON.parse(JSON.stringify(s)));
-      if (target === 'earthLand') {
+      if (target === 'earthTouch') {
         assert(['orbitIce','orbitDrift','orbitCall'].includes(R.encOf(s.scene)));
         assert.strictEqual(s.detour, target);
         const back = R.choices(s).find(x => !x.blocked && x.c.go === '@back');
         assert(back && R.choose(s, back.i, () => 0.5));
         s = R.migrate(JSON.parse(JSON.stringify(s)));
         assert.strictEqual(s.scene, target);
+        assert.deepStrictEqual(R.nextPacks(s), ['earthKingdom']);
+        const before = s.time;
+        assert(R.leavePack(s));
+        s = R.migrate(R.copy(s));
+        assert.strictEqual(s.scene, 'earthLand');
+        assert.strictEqual(s.adv.cur, 'earthKingdom');
+        assert.strictEqual(s.time, before);
       }
     }
     return s;
   };
-  const royal = ['earthSon','earthLanding','earthSpeech','earthBoard','earthCabin','earthLand','earthYard'];
+  const market = play('earthStall');
+  const pick = (s, test) => {
+    const x = R.choices(s).find(x => !x.blocked && test(x.c));
+    assert(x && R.choose(s, x.i, () => 0.5), s.scene);
+  };
+  assert.strictEqual(R.count(market, 'willowDango'), 1);
+  pick(market,c => c.shop === 'willowCart');
+  assert(R.buy(market,'willowBun'));
+  R.closeShop(market);
+  pick(market,c => c.go === 'earthSon');
+  assert(market.money === 3 && market.en === 2);
+  assert(R.useItem(market,'willowDango') && market.en === 4);
+  for (const target of ['earthLanding','earthSpeech']) pick(market,c => c.go === target);
+  pick(market,c => c.shop === 'bulmaCase');
+  const storage = R.copy(market), cap = R.bagCap(storage);
+  assert(R.buy(storage,'ccCase'));
+  R.closeShop(storage);
+  assert(R.useItem(storage,'ccCase') && R.bagCap(storage) === cap + 2);
+  assert(R.buy(market,'ccScout'));
+  R.closeShop(market);
+  pick(market,c => c.do?.flag === 'earthZoom');
+  for (const target of ['earthBoard','earthCabin','earthTouch','@back']) pick(market,c => c.go === target);
+  assert(R.leavePack(market));
+  pick(market,c => c.go === 'earthMine');
+  const meal = R.migrate(R.copy(market));
+  pick(meal,c => c.do?.flag === 'earthSharedBun');
+  assert(!R.count(meal,'willowBun') && meal.flags.earthFreed);
+  pick(market,c => c.do?.flag === 'earthFoundPair');
+  assert(market.flags.earthFreed && R.count(market,'ccScout') === 1);
+  const accept = play('earthLunch','earthInterview','earthPark','earthLanding');
+  assert(accept.flags.earthPromise && accept.know.earthGoku);
+  const interview = play('earthLunch','earthInterview');
+  for (const roll of [0.01,0.99]) {
+    const s = R.copy(interview);
+    assert(R.choose(s, R.choices(s).find(x=>x.c.go==='earthParkRoute').i, ()=>roll));
+    assert.strictEqual(R.encOf(s.scene), roll < 0.5 ? 'willowBus' : 'willowBoat');
+    for (const x of R.choices(s).filter(x=>!x.blocked)) {
+      const n = R.migrate(R.copy(s));
+      assert(R.choose(n,x.i,()=>roll));
+      if (x.c.do.flag === 'earthParkBound') assert.strictEqual(n.scene, 'earthPark');
+      else {
+        assert.strictEqual(n.end,'earthMiss');
+        assert.deepStrictEqual(R.nextPacks(n),[]);
+        assert(R.leavePack(n));
+        assert.strictEqual(n.adv.packs.earthKingdom,'lost');
+      }
+    }
+  }
+  const royal = ['earthSon','earthLanding','earthSpeech','earthBoard','earthCabin','earthTouch','earthYard'];
   const landing = play('earthSon', 'earthLanding');
   assert(landing.know.earthRefugees && landing.know.earthPrince);
-  const clerk = play('earthSon','earthLanding','earthRamp','earthSpeech','earthBoard','earthCabin','earthLand','earthGate','earthReturn');
+  const clerk = play('earthSon','earthLanding','earthRamp','earthSpeech','earthBoard','earthCabin','earthTouch','earthGate','earthReturn');
   assert(clerk.flags.earthClerk && clerk.flags.earthOpen);
   const family = play('earthRadio','earthLanding','earthBroadcast', c => c.do?.flag === 'earthShared',
-    'earthBoard','earthCabin','earthLand','earthYard','earthSupper','earthWatch', c => c.do?.flag === 'earthFamily');
-  assert(family.end === 'earthWatch' && !R.count(family,'earthReel'));
-  assert.strictEqual(play(...royal,'earthSupper','earthNight','earthRoyalEnd').end, 'earthRoyal');
+    'earthBoard','earthCabin','earthTouch','earthYard','earthSupper','earthFeast','earthWatch', c => c.do?.flag === 'earthFamily','earthDawn','earthWatchEnd');
+  assert(family.flags.earthFamily && family.end === 'earthWatch' && !R.count(family,'earthReel'));
+  const prince = play(...royal,'earthSupper','earthFeast','earthNight','earthDawn','earthRoyalEnd');
+  assert.strictEqual(prince.end, 'earthRoyal');
+  assert(prince.know.earthBroly && prince.know.earthAlias && prince.know.earthStar);
+  for (const [id, period] of [['earthFeast','저녁'], ['earthNight','저녁'], ['earthDawn','새벽']]) {
+    const entry = prince.log.find(x => x.title === R.SCENES[id].title);
+    assert.strictEqual(R.period({time: entry.at.at(-1)}).name, period);
+  }
+  const flight = play(...royal);
+  assert(flight.know.earthBroly && !flight.know.earthAlias);
+  const joined = play(...royal,'earthSupper');
+  assert(joined.know.earthAlias && !joined.flags.earthMineDone);
   assert.strictEqual(play('earthLunch','earthChild','earthLanding','earthSpeech','earthBoard','earthStay').end, 'earthRemain');
   const advised = play('earthSon','earthLanding','earthSpeech','earthBoard','earthPiccolo','earthCabin',
-    'earthLand','earthGate','earthReturn','earthMine','earthBreak','earthRescue');
+    'earthTouch','earthGate','earthReturn','earthMine','earthBreak','earthRescue');
   assert.strictEqual(advised.end, 'earthEvacuated');
   const advice = ['죽지는 않을 거다','물러설 줄도','후회할 선택'];
   [{}, {strength:3}, {strength:5, agility:3}].forEach((traits, i) => {
@@ -341,14 +406,14 @@ const NG = (k) => { const p = PRE[k]; return p ? R.newGame({ weapon: p.weapon, t
     for (const x of R.choices(s).filter(x => !x.blocked)) {
       const next = R.copy(s);
       assert(R.choose(next, x.i, () => roll));
-      assert.strictEqual(next.scene, 'earthLand');
+      assert.strictEqual(next.scene, 'earthTouch');
       assert.strictEqual(next.time - cabin.time, 480);
     }
   }
   assert.deepStrictEqual(seen, new Set(['orbitIce','orbitDrift','orbitCall']));
   assert.deepStrictEqual(R.encPool(R.newAdventure({packs:[]}), ['space']), []);
   const shortcut = play('earthSon','earthLanding','earthSpeech','earthPhotos','earthBoard','earthCabin',
-    'earthLand','earthYard', c => c.show?.know === 'earthMap');
+    'earthTouch','earthYard', c => c.show?.know === 'earthMap');
   assert(shortcut.know.earthMap && shortcut.flags.earthTitle);
   assert.strictEqual(shortcut.scene, 'earthTrack');
   const previous = play('earthLunch','earthChild');
@@ -356,16 +421,16 @@ const NG = (k) => { const p = PRE[k]; return p ? R.newGame({ weapon: p.weapon, t
   previous.adv.packRevision = 3;
   assert.strictEqual(R.migrate(previous).scene, 'earthPicnic');
   assert(!previous.know.earthGoku && !previous.flags.earthMetGoku);
-  const recorded = ['earthRadio','earthLanding','earthSpeech','earthBoard','earthCabin','earthLand'];
-  const tape = play(...recorded,'earthMine','earthBreak','earthSupper','earthWatch','earthWatchEnd');
-  assert(tape.flags.earthPlayed && tape.flags.earthFreed && tape.end === 'earthWatch');
+  const recorded = ['earthRadio','earthLanding','earthSpeech','earthBoard','earthCabin','earthTouch'];
+  const tape = play(...recorded,'earthMine','earthBreak','earthSupper','earthFeast','earthWatch', c => c.do?.flag === 'earthEvidence','earthDawn', c => c.do?.flag === 'earthPlayProof');
+  assert(tape.flags.earthPlayProof && tape.flags.earthPlayed && tape.flags.earthFreed && tape.end === 'earthWatch');
   R.leavePack(tape);
   assert(!tape.know.earthVoice && R.count(tape, 'earthReel') === 1);
   const deal = play('earthRadio','earthLanding','earthBroadcast', c => c.do?.flag === 'earthShared',
-    'earthBoard','earthJob','earthCabin','earthLand','earthYard','earthSupper','earthFatherRoom','earthAgentEnd');
+    'earthBoard','earthJob','earthCabin','earthTouch','earthYard','earthSupper','earthFeast','earthFatherRoom','earthNight', c => c.do?.flag === 'earthSweep','earthAgentEnd');
   assert(deal.end === 'earthAgent' && !R.count(deal, 'earthReel'));
-  const flower = play(...royal,'earthSupper','earthBrolyRoom','earthFlowerEnd');
-  assert(flower.end === 'earthFlower' && flower.know.earthBroly);
+  const flower = play(...royal,'earthSupper', c => c.do?.flag === 'earthNear','earthBrolyRoom','earthNight', c => c.do?.flag === 'earthWaitSon','earthFlowerEnd');
+  assert(flower.flags.earthNear && flower.flags.earthSplinter && flower.end === 'earthFlower' && flower.know.earthBroly);
   const rescue = play(...recorded,'earthYard','earthTrack','earthReturn','earthMine','earthBreak','earthRescue');
   assert.strictEqual(rescue.end,'earthEvacuated');
   const visited = play(...royal,'earthPost','earthReturn');
@@ -379,7 +444,7 @@ const NG = (k) => { const p = PRE[k]; return p ? R.newGame({ weapon: p.weapon, t
   assert(attack && R.choose(fight, attack.i, () => 0.5));
   assert.strictEqual(fight.battle.id,'earthWarden');
   R.die(fight,'wounds');
-  assert(fight.scene === 'wander:homecoming' && fight.adv.packs.earthSpring === 'lost');
+  assert(fight.scene === 'wander:homecoming' && fight.adv.packs.earthKingdom === 'lost');
 }
 // ── 전투 규칙 ──
 const start = (bg, enemy, rnd) => { const s = NG(bg); R.startBattle(s, { enemy, win: 'nightWin', fled: 'endForest', talked: 'nightTalked', gone: 'nightTalked' }, rnd || (() => 0)); return s; };

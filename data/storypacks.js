@@ -7,7 +7,7 @@
 //   gate        들어갈 수 있게 되는 문턱: { day: 며칠째 이상, encs: 넘긴 만남 수, levels: 성장 횟수, xp: 얻은 경험 합 }
 //   chance      문턱을 넘은 뒤 길을 한 걸음 걸을 때마다의 확률: base + ramp × (그동안 굴린 횟수), 최대 max
 //   entry       팩이 시작되는 장면 / entryTimeTo: 시작할 때 그 시각까지 시간을 흘려보냄(없으면 그대로)
-//   chapter     이 팩의 장면이 든 장 파일 순서(0 = data/chapter1.js) — 결말(end)에 닿으면 팩을 마치고 길로 돌아온다
+//   chapter     이 팩의 장면이 든 장 파일 순서(0 = data/A1.js) — 결말(end)에 닿으면 팩을 마치고 길로 돌아온다
 //   returnTo    마친 뒤 돌아올 길 장면(없으면 data/wander.js 의 after)
 //   encounters  이 팩 안에서만 나오는 인카운트(팩에 들어가기 전·마친 뒤의 길에서는 안 나온다)
 //   exclude     이 팩 안에서는 나오지 않게 할 인카운트
@@ -73,7 +73,7 @@ RPG.addStoryPack({
 });
 
 // [추가 2026-12-05] 3장(작가 답 2026-12-05): 성 안(식구 다섯) 또는 산 아래의 모집령. 2장을 성문 앞에서 끝내면(두 사람·혼자) 곧장 이어지고,
-// 그 밖의 결말(두고 간 빵·돌아섬·안개에 밀려남)이나 2장 없이 들어오면 모집령부터 시작한다. 갈림은 data/chapter3.js 의 c3_start.
+// 그 밖의 결말(두고 간 빵·돌아섬·안개에 밀려남)이나 2장 없이 들어오면 모집령부터 시작한다. 갈림은 data/A3.js 의 c3_start.
 RPG.addStoryPack({
   id: 'castleDoor',
   series: 'blackCastle',
@@ -113,6 +113,23 @@ RPG.addStoryPack({
   timeHintThresholds: [5, 10, 20],
   follows: { village: ['road', 'forest'] },
   returnTo: 'after',
-  encounters: ['orbitIce', 'orbitDrift', 'orbitCall'],
+  encounters: ['orbitIce', 'orbitDrift', 'orbitCall', 'willowBus', 'willowBoat'],
+  exclude: []
+});
+
+RPG.addStoryPack({
+  id: 'earthKingdom',
+  series: 'earthVoyage',
+  name: '왕국의 첫날',
+  desc: '수색선이 떠난 뒤, 붉은 지붕 사이로 난 길을 따라간다.',
+  chapter: 4,
+  entry: 'earthLand',
+  after: 'earthSpring',
+  follows: { earthSpring: ['earthArrived'] },
+  chance: { base: 0, ramp: 0, max: 0 },
+  opening: 0,
+  overnight: true,
+  timeHintThresholds: [5, 10, 20],
+  encounters: [],
   exclude: []
 });

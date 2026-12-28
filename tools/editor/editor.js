@@ -4,7 +4,7 @@
   const BASE = {}; // 공용 데이터(장에서 더하기 전)
   for (const k in R.CHAPTER_PARTS) BASE[k] = R[R.CHAPTER_PARTS[k]];
   const BASE_E = {}; for (const k in R.ENC_PARTS) BASE_E[k] = R[R.ENC_PARTS[k]];
-  let chFile = new URLSearchParams(location.search).get('file') || ''; // [수정 2026-11-26] 고친 장 파일(비면 서버 기본 chapter1.js)
+  let chFile = new URLSearchParams(location.search).get('file') || ''; // [수정 2026-11-26] 고친 장 파일(비면 서버 기본 A1.js)
   let C = null, cur = null, tab = 'scenes', dirty = false, errs = [], find = '', flowAt = null, X = null, encVersion = '', encId = null, D = null, flowDoc = '';
   const last = {}; // 문서마다 마지막으로 본 장면
   const rawOpen = new Set(); // [추가 2026-11-27] 원문 칸이 열려 있는 곳
@@ -133,10 +133,11 @@
     if (r.error) throw Error(r.error);
     ({ chapters, versions, encounters:X, encVersion, packs:P, packsVersion } = r);
     chapterFiles = keys(chapters);
+    chFile = chFile.replace(/^chapter([1-5])\.js$/, (_, i) => ['A1','A2','A3','B1','B2'][i-1]+'.js');
     if (!chapterFiles.includes(chFile)) chFile = chapterFiles.includes(r.first) ? r.first : chapterFiles[0];
     normalizeProject(); saved = JSON.stringify(project());
     const sel = h('select', {id:'chapter', title:'고칠 장', onchange: e => selectChapter(e.target.value)},
-      chapterFiles.map((n,i) => h('option',{value:n}, (i+1)+'장 · '+n)));
+      chapterFiles.map(n => h('option',{value:n}, n+' · '+chapters[n].title)));
     $('state').before(sel);
     session = editSession(project, (undo,redo) => { $('undo').disabled = !undo; $('redo').disabled = !redo; });
     $('undo').disabled = $('redo').disabled = true;
@@ -629,7 +630,7 @@
   }
   // [추가 2026-11-27] 장 설정 원문: 장면을 뺀 모든 것(제목, 시작, 카드 묶음 decks, 가명 aliases, 결말·지식·아이템 …)
   function drawChapterRaw() {
-    $('form').replaceChildren(h('h2', {}, '장 설정 원문'), RAW.box(h, { title: chFile || 'chapter1.js', hint: '장면(scenes)을 뺀 장 전체입니다. 표로 고치는 것(결말·지식·아이템·상인·그림)도 여기 함께 있습니다.',
+    $('form').replaceChildren(h('h2', {}, '장 설정 원문'), RAW.box(h, { title: chFile || 'A1.js', hint: '장면(scenes)을 뺀 장 전체입니다. 표로 고치는 것(결말·지식·아이템·상인·그림)도 여기 함께 있습니다.',
       get: () => { const o = Object.assign({}, C); delete o.scenes; return o; }, set: (v) => { delete v.scenes; RAW.replace(C, v, ['scenes']); for (const k in R.CHAPTER_PARTS) C[k] = C[k] || {}; touch(true); }, done: () => { rawOpen.delete('chapter'); draw(); } }));
   }
   // [추가 2026-11-27] 이야기 팩(data/storypacks.js)
@@ -648,7 +649,7 @@
       box.append(row('이름', inp('name')), row('설명', inp('desc')),
         row('난이도', h('select', { onchange: (e) => { p.difficulty = e.target.value; touch(); } }, keys(DIFF).map(k => h('option', { value: k, selected: p.difficulty === k }, DIFF[k])))),
         row('시작 장면', inp('entry')), row('시작 시각', h('input', { type: 'time', value: p.entryTimeTo || '', oninput: (e) => { if (e.target.value) p.entryTimeTo = e.target.value; else delete p.entryTimeTo; touch(); } })),
-        row('장 파일 순서', h('input', { type: 'number', min: 0, max: Math.max(0, chapters - 1), value: p.chapter ?? 0, oninput: (e) => { p.chapter = Number(e.target.value) || 0; touch(); } }), h('span', { class: 'hint' }, '0 = chapter1.js')),
+        row('장 파일 순서', h('input', { type: 'number', min: 0, max: Math.max(0, chapters - 1), value: p.chapter ?? 0, oninput: (e) => { p.chapter = Number(e.target.value) || 0; touch(); } }), h('span', { class: 'hint' }, '0 = A1.js')),
         row('연작 이름표', inp('series', '예: blackCastle')),
         row('카드 제목', inp('seriesName', '연작 첫 장에 지정')),
         row('카드 표지', inp('cover', '그림 이름표 (예: village)')),

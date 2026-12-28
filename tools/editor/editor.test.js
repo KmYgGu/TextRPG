@@ -31,13 +31,21 @@ test('복사본에서 여러 장 검사, 충돌, 복원 자료와 팩 저장을 
   const get=async p=>(await fetch(url+'/api/'+p)).json();
   const post=data=>fetch(url+'/api/project',{method:'POST',headers:{'X-Editor':'1'},body:JSON.stringify(data)});
   const original=await get('project'), data=structuredClone(original);
-  const file='chapter1.js', id=data.chapters[file].start;
+  assert.deepEqual(Object.keys(original.chapters), ['A1.js','A2.js','A3.js','B1.js','B2.js']);
+  assert.deepEqual((await get('chapter?file=chapter4.js')).chapter, original.chapters['B1.js']);
+  const backup=path.join(dir,'data','backup');
+  fs.mkdirSync(backup,{recursive:true});
+  const legacy='chapter4_20261201_100000.js';
+  fs.copyFileSync(path.join(dir,'data','B1.js'),path.join(backup,legacy));
+  assert.deepEqual(await get('history?file=B1.js'),[legacy]);
+  assert.deepEqual((await get('history?file=B1.js&id='+legacy)).data,original.chapters['B1.js']);
+  const file='A1.js', id=data.chapters[file].start;
   data.packs[0].entry='missingScene';
   assert.equal((await post(data)).status,422);
   assert.deepEqual(await get('project'),original);
   data.packs[0].entry=original.packs[0].entry;
   data.chapters[file].scenes[id].title='시험 제목';
-  data.chapters['chapter2.js'].scenes.ar_fog.title='다른 장';
+  data.chapters['A2.js'].scenes.ar_fog.title='다른 장';
   data.packs[0].desc='수정한 설명';
   const result=await post(data);
   assert.equal(result.status,200,await result.text());
@@ -57,7 +65,7 @@ test('복사본에서 여러 장 검사, 충돌, 복원 자료와 팩 저장을 
 
 test('선택에 따른 도입은 다음 장면에서 한 번 표시된다',()=>{
   const verify=require('./verify'), {load}=require('./server');
-  const files=fs.readdirSync(path.resolve(__dirname,'../../data')).filter(f=>/^chapter[0-9]+[.]js$/.test(f)).sort((a,b)=>a.localeCompare(b,'en',{numeric:true}));
+  const files=fs.readdirSync(path.resolve(__dirname,'../../data')).filter(f=>/^[A-Z][0-9]+[.]js$/.test(f)).sort((a,b)=>a.localeCompare(b,'en',{numeric:true}));
   const p=load();
   p.chapters=Object.fromEntries(files.map(f=>[f,load(path.resolve(__dirname,'../../data',f)).chapter]));
   assert.deepEqual(verify(p),[]);

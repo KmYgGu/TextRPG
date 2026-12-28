@@ -3,6 +3,41 @@ RPG.addEncounters({
   // [추가 2026-11-28] 인카운트 25곳의 첫 장면 text 맨 앞에 { art: 'enc_<id>' } 도트 삽화를 넣었다(그림 목록은 data/art.js)
   // [추가 2026-11-29] 2차로 19곳 더(같은 방식) · 3차로 9곳 · 4차로 8곳 · oldWoman(집 안 국 냄비) — 62곳 전부
   encounters: {
+    willowBus: {
+      name: '종점까지 가는 버스', types: ['riverside', 'person'], start: 'meet',
+      scenes: {
+        meet: {
+          title: '종점까지 가는 버스', checkpoint: true, on: { flag: 'earthBus' },
+          text: [
+            '학교 앞에 선 버스에서 사람들이 쏟아져 나왔다. 기사 혼자 뒷문에 매달린 유모차를 빼내느라 애를 먹고 있었다. 내가 손잡이를 비틀어 주자 앞바퀴가 쏙 빠졌다.',
+            '“마침 빈 차로 돌아가는 길인데 태워 드릴까요? 버들강 시민공원까진 강변 길로 쭉 갑니다. 종점 차고지는 다리 건너고요.”',
+            '강 쪽에서 커다란 엔진 소리가 났다. 기사가 고개를 쑥 내밀었다. “저렇게 낮게 나는 비행기는 처음 보네. 다리 막히겠는데.”'
+          ],
+          choices: [
+            { t: '기사 옆에 앉아 시민공원 입구에서 문을 열어 달라고 한다', go: '@back', do: { flag: 'earthParkBound', time: 10 } },
+            { t: '맨 뒷자리에 누워 다리 건너 차고지까지 눈을 붙인다', go: '@back', do: { time: 60, en: 2, rest: true } }
+          ]
+        }
+      }
+    },
+    willowBoat: {
+      name: '그물에 걸린 봄', types: ['riverside', 'water'], start: 'meet',
+      scenes: {
+        meet: {
+          title: '그물에 걸린 봄', checkpoint: true, on: { flag: 'earthBoat' },
+          text: [
+            '강둑에서 누가 새끼줄을 던졌다. 얼결에 줄을 잡고 당기자 꽃잎을 잔뜩 뒤집어쓴 나룻배 한 척이 딸려 왔다.',
+            '“공원 나루에 이 손님부터 내려 줘야 하는데.” 뱃사공의 발치에서 오리가 꽥 울었다. 발목에 그물이 엉켜 있었다.',
+            '“그냥 하류까지 가서 그물이랑 한꺼번에 풀어 주든가. 품삯은 줄 테니 그물 걷는 것까지 도와줄 텐가?” 공원 쪽 나무들이 바람에 휘청거렸다. 오리가 그쪽으로 목을 길게 뺐다.'
+          ],
+          choices: [
+            { t: '매듭을 하나씩 풀어 오리와 함께 공원 나루에 내린다', go: '@back', do: { flag: 'earthParkBound', time: 20 } },
+            { t: '그물코 하나만 벌려 오리 발을 빼고 곧장 공원으로 노를 젓는다', need: { trait: { craft: 1 } }, go: '@back', do: { flag: 'earthParkBound', time: 5, xp: 1 } },
+            { t: '뱃사공과 하류까지 내려가 그물을 걷는다', go: '@back', do: { time: 60, money: 2 } }
+          ]
+        }
+      }
+    },
     orbitIce: {
       name: '창밖의 눈보라', types: ['space', 'wonder'], start: 'meet',
       scenes: {
