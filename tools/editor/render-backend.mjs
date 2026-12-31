@@ -50,7 +50,7 @@ function parseCalls(text,method){const r=literalReader(text),out=[];while(!r.end
 const REPO='KmYgGu/TextRPG', BRANCH='main', API='https://api.github.com/repos/'+REPO, RAW='https://raw.githubusercontent.com/'+REPO+'/', CH=/^[A-Z]\d+\.js$/;
 const te=new TextEncoder(), td=new TextDecoder();
 const error=(message,status=400)=>Object.assign(new Error(message),{status});
-const security={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'"};
+const security={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'"};
 function reply(data,status=200,type='application/json; charset=utf-8',extra={}){
  return new Response(type.startsWith('application/json')?JSON.stringify(data):data,{status,headers:{...security,'Content-Type':type,...extra}});
 }
@@ -72,7 +72,9 @@ async function bounded(req,limit){
 }
 async function jsonBody(req,limit=5e6){try{return JSON.parse(td.decode(await bounded(req,limit)));}catch(e){if(e.status)throw e;throw error('JSON 형식 오류');}}
 function checkPost(req){
- if(req.headers.get('x-editor')!=='1'||req.headers.get('origin')!==new URL(req.url).origin)throw error('편집기에서만 요청할 수 있습니다.',403);
+ const origin=req.headers.get('origin');
+ const same=origin&&origin!=='null'?origin===new URL(req.url).origin:req.headers.get('sec-fetch-site')==='same-origin';
+ if(req.headers.get('x-editor')!=='1'||!same)throw error('편집기에서만 요청할 수 있습니다.',403);
 }
 const ENGINE_PATHS=['index.html','js/rules.js','js/time.js','data/art.js','data/common.js','data/gear.js','js/shop.js','js/chapter.js','js/encounter.js','js/inventory.js','js/gear.js','js/traits.js','js/state.js','js/battle.js','js/reach.js','js/wander.js','data/wander.js','js/companion.js','data/companions.js','js/text-fx.js','js/validate.js'];
 const ENGINE_BLOBS=Object.fromEntries(ENGINE_PATHS.map(n=>{const bytes=Buffer.from(fs.readFileSync(path.join(ROOT,n),'utf8').replace(/\r\n/g,'\n'));return[n,createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex')]}));

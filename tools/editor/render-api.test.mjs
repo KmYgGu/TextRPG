@@ -22,20 +22,32 @@ globalThis.fetch=async(input,opt={})=>{
  throw Error('Unexpected mock fetch '+verb+' '+p);
 };
 let cookie='';
-const req=(p,data,options={})=>{const h={cookie:options.cookie??cookie};if(data!==undefined){h.origin=options.origin||origin;h['content-type']=options.form?'application/x-www-form-urlencoded':'application/json';if(!options.form)h['x-editor']='1'}
+const req=(p,data,options={})=>{const h={cookie:options.cookie??cookie};if(data!==undefined){if(options.origin!==undefined)h.origin=options.origin;else h.origin=origin;if(options.fetchSite)h['sec-fetch-site']=options.fetchSite;h['content-type']=options.form?'application/x-www-form-urlencoded':'application/json';if(!options.form)h['x-editor']='1'}
  return new Request(origin+p,{method:data===undefined?'GET':'POST',headers:h,body:data===undefined?undefined:options.form?data:JSON.stringify(data)});};
 assert.equal((await app(req('/health'))).status,200);
 assert.equal((await app(req('/editor'))).headers.get('location'),'/login');
 assert.equal((await app(req('/api/project'))).status,401);
-assert.equal((await app(req('/login','password=wrong',{form:true}))).status,401);
-const login=await app(req('/login','password='+encodeURIComponent(password),{form:true}));assert.equal(login.status,303);
+async function beginLogin(){
+ const response=await app(req('/login',undefined,{cookie:''}));assert.equal(response.status,200);
+ const html=await response.text(),csrf=html.match(/name="csrf" value="([^"]+)"/)?.[1];
+ assert(csrf);return {csrf,cookie:response.headers.get('set-cookie').split(';')[0]};
+}
+let challenge=await beginLogin();
+const form=(password,c)=>new URLSearchParams({password,csrf:c.csrf}).toString();
+assert.equal((await app(req('/login',form(password,challenge),{form:true,cookie:'',origin:'null'}))).status,403);
+assert.equal((await app(req('/login',form(password,challenge),{form:true,cookie:challenge.cookie,origin:'https://evil.example'}))).status,403);
+assert.equal((await app(req('/login',form('wrong',challenge),{form:true,cookie:challenge.cookie,origin:'null'}))).status,401);
+challenge=await beginLogin();
+// Browser privacy modes may strip or serialize Origin as "null". The signed
+// same-site form nonce + cookie still verify; no password check can be bypassed.
+const login=await app(req('/login',form(password,challenge),{form:true,cookie:challenge.cookie,origin:'null',fetchSite:'same-origin'}));assert.equal(login.status,303);
 const setCookie=login.headers.get('set-cookie');assert(setCookie.includes('HttpOnly')&&setCookie.includes('Secure')&&setCookie.includes('SameSite=Strict'));cookie=setCookie.split(';')[0];
 assert.equal((await app(req('/editor'))).status,200);
 assert.equal((await app(req('/.env'))).status,404);
 assert.equal((await app(req('/tools/editor/render-backend.mjs'))).status,404);
 const raw=await (await app(req('/tools/editor/raw.js'))).text();assert(!raw.includes('new Function('));assert(raw.includes('return parseLiteral(text)'));
 let project=await (await app(req('/api/project'))).json();assert(project.chapters['A1.js']);
-assert.equal((await app(req('/api/project',project,{origin:'https://evil.example'}))).status,403);
+assert.equal((await app(req('/api/project',project,{origin:'https://evil.example'}))).status,403);assert.equal((await app(req('/api/project',project,{origin:'null',fetchSite:'cross-site'}))).status,403);assert.equal((await app(req('/api/project',project,{origin:'null',fetchSite:'same-origin'}))).status,200);
 assert.equal((await app(req('/api/project',project))).status,200);assert.equal(commits,0);
 const old=structuredClone(project);project.chapters['A1.js'].title+=' test';
 let result=await app(req('/api/project',project));const save=await result.json();console.log('Mock commit:',result.status,save.changed,save.error);assert.equal(result.status,200);assert.equal(save.changed,1);assert.equal(commits,1);
