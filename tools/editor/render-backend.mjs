@@ -75,7 +75,7 @@ function checkPost(req){
  if(req.headers.get('x-editor')!=='1'||req.headers.get('origin')!==new URL(req.url).origin)throw error('편집기에서만 요청할 수 있습니다.',403);
 }
 const ENGINE_PATHS=['index.html','js/rules.js','js/time.js','data/art.js','data/common.js','data/gear.js','js/shop.js','js/chapter.js','js/encounter.js','js/inventory.js','js/gear.js','js/traits.js','js/state.js','js/battle.js','js/reach.js','js/wander.js','data/wander.js','js/companion.js','data/companions.js','js/text-fx.js','js/validate.js'];
-const ENGINE_BLOBS=Object.fromEntries(ENGINE_PATHS.map(n=>{const bytes=fs.readFileSync(path.join(ROOT,n));return[n,createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex')]}));
+const ENGINE_BLOBS=Object.fromEntries(ENGINE_PATHS.map(n=>{const bytes=Buffer.from(fs.readFileSync(path.join(ROOT,n),'utf8').replace(/\r\n/g,'\n'));return[n,createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex')]}));
 async function gh(path,token,verb='GET',body){
  const url=path==='/user'?'https://api.github.com/user':API+path;
  const h={'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','User-Agent':'TextRPG-Mobile-Editor','Cache-Control':'no-cache'};
