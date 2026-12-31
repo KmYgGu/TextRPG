@@ -25,3 +25,16 @@
 
 #cloud-bar form{margin:0}#gh-status{color:#246b46;font-weight:600}#cloud-bar button{padding:6px 10px}
 @media(prefers-color-scheme:dark){#gh-status{color:#8fcba5}}
+
+#render-auth-gate[hidden]{display:none!important}
+#render-auth-gate{position:fixed;inset:0;z-index:99999;background:#151a20;display:grid;place-items:center;padding:18px;overflow:auto;color:#e7e9ee;font:16px system-ui,sans-serif}
+.render-auth-card{width:min(440px,100%);max-width:100%;background:#242b32;border:1px solid #53616b;border-radius:13px;padding:25px;box-sizing:border-box}
+.render-auth-card small{color:#9aafc1;letter-spacing:.04em}
+.render-auth-card h1{font-size:26px;margin:7px 0 12px;color:#fff}
+.render-auth-card p{color:#a9bbc5;line-height:1.5}
+.render-auth-card label{display:block;margin:16px 0 8px}
+.render-auth-card input[type=password],.render-auth-card button{width:100%;padding:13px;border-radius:7px;border:1px solid #52616b;background:#121a20;color:white;font-size:16px;box-sizing:border-box}
+.render-auth-card button{background:#31567a;margin-top:10px;cursor:pointer}
+.render-auth-card button:disabled{opacity:.6}
+.render-auth-card .render-remember{display:flex;align-items:center;gap:8px;font-size:14px}
+#render-auth-error{color:#f1c992;margin-bottom:0;min-height:1em}

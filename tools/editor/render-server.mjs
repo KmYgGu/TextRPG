@@ -1,7 +1,7 @@
 // Independent Render host; no cookies, no login form session state.
 // The local editor still uses tools/editor/server.js.
 import http from 'node:http';
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import { handleRender } from './render-backend.mjs';
@@ -11,31 +11,41 @@ const safeEqual=(a,b)=>timingSafeEqual(sha(String(a)),sha(String(b)));
 const security={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"};
 const respond=(data,status=200,extra={})=>new Response(data,{status,headers:{...security,...extra}});
 const json=(data,status=200)=>respond(JSON.stringify(data),status,{'Content-Type':'application/json; charset=utf-8'});
-const challenge='Basic realm="TextRPG editor", charset="UTF-8"';
-const unauthorized=()=>respond('TextRPG 개인 편집기: 브라우저 로그인 창에서 사용자 이름 editor, Render에서 설정한 편집기 비밀번호를 입력하세요. 쿠키는 필요하지 않습니다.',401,{'Content-Type':'text/plain; charset=utf-8','WWW-Authenticate':challenge,'X-TextRPG-Auth':'basic-v3'});
-function credentials(req){
- const auth=req.headers.get('authorization')||'';
- const m=/^Basic ([A-Za-z0-9+/=]{1,4096})$/i.exec(auth);
- if(!m)return null;
- try{const text=Buffer.from(m[1],'base64').toString('utf8'),sep=text.indexOf(':');if(sep<0)return null;return {user:text.slice(0,sep),password:text.slice(sep+1)};}catch{return null;}
-}
 function createApp(config,handler=handleRender){
- const password=config.EDITOR_PASSWORD||'',token=config.GITHUB_TOKEN||'';
- const valid=password.length>=12&&/^github_pat_[A-Za-z0-9_]{20,240}$/.test(token);
+ const password=config.EDITOR_PASSWORD||'',token=config.GITHUB_TOKEN||'',secret=config.SESSION_SECRET||'';
+ const valid=password.length>=12&&secret.length>=32&&/^github_pat_[A-Za-z0-9_]{20,240}$/.test(token);
+ const signature=value=>createHmac('sha256',secret).update(password).update('\0').update('session:'+value).digest('base64url');
+ function makeSession(remember){const expiry=Math.floor(Date.now()/1000)+(remember?604800:43200);const value=expiry+'.'+randomBytes(24).toString('base64url');return {token:value+'.'+signature(value),expires:expiry*1000};}
+ function authenticated(req){
+  const auth=req.headers.get('authorization')||'';
+  if(!auth.startsWith('Bearer ')||auth.length>220)return false;
+  const [expiry,nonce,sig,extra]=auth.slice(7).split('.');
+  return extra===undefined&&/^\d{10}$/.test(expiry||'')&&Number(expiry)>Date.now()/1000&&!!nonce&&!!sig&&safeEqual(sig,signature(expiry+'.'+nonce));
+ }
  let failures=[];
  return async function app(req){
   const url=new URL(req.url),p=url.pathname;
-  if(p==='/health'&&req.method==='GET')return respond('ok',200,{'Content-Type':'text/plain','X-TextRPG-Auth':'basic-v3'});
-  if(!valid)return json({error:'Render 환경 변수 GITHUB_TOKEN, EDITOR_PASSWORD(12자 이상)를 확인하세요.'},503);
-  const c=credentials(req);
-  if(!c)return unauthorized();
-  const now=Date.now();failures=failures.filter(t=>t>now-300000);
-  if(c.user!=='editor'||!safeEqual(c.password,password)){
-   if(failures.length>=10)return respond('로그인 시도가 너무 많습니다. 5분 후 다시 시도하세요.',429,{'Content-Type':'text/plain; charset=utf-8'});
-   failures.push(now);return unauthorized();
+  if(p==='/health'&&req.method==='GET')return respond('ok',200,{'Content-Type':'text/plain','X-TextRPG-Auth':'password-v4'});
+  if(!valid)return json({error:'Render 환경 변수 GITHUB_TOKEN, EDITOR_PASSWORD와 SESSION_SECRET을 확인하세요.'},503);
+  if(p==='/api/login'&&req.method==='POST'){
+   // No cookies or ambient credentials. The password is the only user input;
+   // the API issues a signed, time-limited token instead of a browser session cookie.
+   const origin=req.headers.get('origin');
+   if((origin&&origin!=='null'&&origin!==url.origin)||req.headers.get('sec-fetch-site')==='cross-site'||req.headers.get('x-editor')!=='1')return json({error:'편집기에서 다시 시도해 주세요.'},403);
+   const now=Date.now();failures=failures.filter(t=>t>now-300000);
+   if(failures.length>=10)return json({error:'로그인 시도가 너무 많습니다. 5분 후 다시 시도하세요.'},429);
+   if(Number(req.headers.get('content-length')||0)>4096)return json({error:'요청이 너무 큽니다.'},413);
+   let bodyText='';const reader=req.body?.getReader(),decoder=new TextDecoder();let bytes=0;
+   if(reader){while(true){const {value,done}=await reader.read();if(done)break;bytes+=value.length;if(bytes>4096){await reader.cancel();return json({error:'요청이 너무 큽니다.'},413);}bodyText+=decoder.decode(value,{stream:true});}bodyText+=decoder.decode();}
+   let data;try{data=JSON.parse(bodyText);}catch{return json({error:'요청 형식 오류'},400);}
+   if(typeof data?.password!=='string'||!safeEqual(data.password,password)){failures.push(now);return json({error:'비밀번호가 일치하지 않습니다.'},401);}
+   failures=[];return json(makeSession(data.remember===true));
   }
-  failures=[];
-  if(p==='/login'||p==='/logout')return respond(null,303,{Location:'/editor'});
+  if(p==='/login')return respond(null,303,{Location:'/editor'});
+  // The game's files are already public on the user's GitHub Pages site.
+  // All editor data API reads and all writes still require the bearer token.
+  if(p.startsWith('/api/')&&!authenticated(req))return json({error:'로그인이 필요합니다.'},401);
+  if(!p.startsWith('/api/')&&req.method!=='GET')return json({error:'허용되지 않은 요청'},405);
   const r=await handler(req,token);
   const headers=new Headers(r.headers);for(const [key,value] of Object.entries(security))headers.set(key,value);
   if(/^\/(art|sound)\//.test(p)&&r.ok)headers.set('Cache-Control','private, max-age=300');

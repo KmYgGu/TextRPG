@@ -247,7 +247,8 @@ async function handle(req,token){
  let text=fs.readFileSync(f,'utf8');
  if(page==='/tools/editor/index.html'){
   text=text.replace('</head>','<link rel="stylesheet" href="/tools/editor/render-mobile.css"></head>')
-    .replace('<div id="body">','<div id="cloud-bar"><span id="gh-status" role="status">GitHub 저장소 연결 · Render</span><a href="/?game=1" target="_blank" rel="noopener">게임 실행</a><a href="https://github.com/KmYgGu/TextRPG/commits/main" target="_blank" rel="noopener">저장 이력</a><span>개인 브라우저 인증</span></div>\n<div id="body">')
+    .replace('<script src="/js/rules.js"></script>','<script src="/tools/editor/render-auth.js"></script>\n<script src="/js/rules.js"></script>')
+    .replace('<div id="body">','<div id="cloud-bar"><span id="gh-status" role="status">GitHub 저장소 연결 · Render</span><a href="/?game=1" target="_blank" rel="noopener">게임 실행</a><a href="https://github.com/KmYgGu/TextRPG/commits/main" target="_blank" rel="noopener">저장 이력</a><button id="render-signout" type="button">로그아웃</button></div>\n<div id="body">')
     .replace('<script src="/tools/editor/raw.js"></script>','<script src="/tools/editor/render-literal.js"></script>\n<script src="/tools/editor/raw.js"></script>');
  }
  if(page==='/tools/editor/raw.js'){text=text.replace(/const v = new Function\([^\n]+\n\s*return JSON.parse\(JSON.stringify\(v === undefined \? null : v\)\);/,'return parseLiteral(text);');}

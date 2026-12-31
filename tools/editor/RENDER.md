@@ -7,11 +7,11 @@
 1. Render Dashboard에서 New → Blueprint를 선택하고 `KmYgGu/TextRPG`의 main 브랜치를 연결합니다. `render.yaml`은 무료 Node 웹 서비스 1개를 정의합니다.
 2. [GitHub 세밀한 액세스 토큰 발급](https://github.com/settings/personal-access-tokens/new)에서 Resource owner: KmYgGu, Only select repositories: TextRPG, Contents: Read and write를 선택합니다. Metadata 읽기는 기본입니다.
 3. Render의 비공개 환경 변수 입력란에 `GITHUB_TOKEN`과 새로운 편집기 비밀번호 `EDITOR_PASSWORD`(12자 이상)를 직접 입력합니다. `SESSION_SECRET`은 Blueprint가 무작위 생성합니다. 토큰이나 비밀번호를 소스, GitHub, 채팅에 붙여넣지 마세요.
-4. Free 플랜을 확인하고 배포합니다. 배포 상태가 Live가 되면 Render가 제공하는 HTTPS 주소를 열어 브라우저 로그인 창에서 사용자 이름 editor와 비밀번호로 로그인하세요.
+4. Free 플랜을 확인하고 배포합니다. 배포 상태가 Live가 되면 Render가 제공하는 HTTPS 주소를 열어 편집기에서 비밀번호만 입력하세요.
 
 ## 저장과 동기화
 
-- 모든 편집 API와 게임 시험은 HTTP Basic 인증(사용자 이름 editor, 비밀번호 EDITOR_PASSWORD) 뒤에만 이용할 수 있습니다. 쿠키나 로그인 세션은 사용하지 않습니다. 서버의 환경 변수에서 토큰을 읽으며 브라우저로 토큰을 보내지 않습니다.
+- 모든 편집 API와 게임 시험은 비밀번호 인증 뒤에 발급되는 서명 토큰이 있어야 이용할 수 있습니다. 쿠키 없이 동작하며, 로그인 유지 선택 시 기기에 7일짜리 인증 토큰만 보관합니다. 서버의 환경 변수에서 토큰을 읽으며 브라우저로 토큰을 보내지 않습니다.
 - 저장 버튼으로 데이터 유효성 검사, 변경 버전 비교, 변경된 파일만 단일 Git 커밋으로 저장합니다. 다른 기기에서 저장한 경우 덮지 않고 원본 변경 오류가 표시됩니다.
 - 그림 업로드도 GitHub에 저장합니다. GitHub의 main 브랜치가 원본이며 기존 GitHub Pages에도 일반적인 배포 과정을 통해 반영됩니다. 저장소는 현재 공개 상태이므로 변경한 이야기와 업로드한 이미지는 공개될 수 있습니다.
 - PC에서 작업 재개 전에 `git pull --ff-only`로 최신 변경을 받으세요. 로컬 변경이 충돌하면 자동 덮어쓰지 마세요.

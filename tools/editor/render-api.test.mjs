@@ -22,19 +22,16 @@ globalThis.fetch=async(input,opt={})=>{
  throw Error('Unexpected mock fetch '+verb+' '+p);
 };
 let authorization='';
-const basic=(user,pass)=>'Basic '+Buffer.from(user+':'+pass,'utf8').toString('base64');
 const req=(p,data,options={})=>{
  const h={authorization:options.authorization??authorization};
  if(data!==undefined){h.origin=options.origin??origin;if(options.fetchSite)h['sec-fetch-site']=options.fetchSite;h['content-type']='application/json';h['x-editor']='1'}
  return new Request(origin+p,{method:data===undefined?'GET':'POST',headers:h,body:data===undefined?undefined:JSON.stringify(data)});
 };
 assert.equal((await app(req('/health'))).status,200);
-const unauth=await app(req('/editor'));assert.equal(unauth.status,401);assert(unauth.headers.get('www-authenticate').includes('Basic'));
 assert.equal((await app(req('/api/project'))).status,401);
-assert.equal((await app(req('/editor',undefined,{authorization:basic('editor','wrong')}))).status,401);
-authorization=basic('editor',password);
-// Browser Basic auth works without any cookie or login form.
-assert.equal((await app(req('/editor'))).status,200);
+assert.equal((await app(req('/api/login',{password:'wrong'}))).status,401);
+const login=await app(req('/api/login',{password,remember:true}));assert.equal(login.status,200);const auth=await login.json();assert(auth.token&&auth.expires>Date.now());authorization='Bearer '+auth.token;
+const editor=await app(req('/editor'));assert.equal(editor.status,200);assert((await editor.text()).includes('/tools/editor/render-auth.js'));
 assert.equal((await app(req('/.env'))).status,404);
 assert.equal((await app(req('/tools/editor/render-backend.mjs'))).status,404);
 const raw=await (await app(req('/tools/editor/raw.js'))).text();assert(!raw.includes('new Function('));assert(raw.includes('return parseLiteral(text)'));
@@ -46,7 +43,7 @@ let result=await app(req('/api/project',project));const save=await result.json()
 assert.equal((await app(req('/api/project',old))).status,409);
 let newest=await (await app(req('/api/project'))).json();
 assert.equal(newest.chapters['A1.js'].title,project.chapters['A1.js'].title);assert.equal(newest.versions['A1.js'],save.versions['A1.js']);race=true;newest.chapters['A1.js'].title+=' new test';assert.equal((await app(req('/api/project',newest))).status,409);assert.equal(commits,1);
-assert.equal((await app(req('/api/project',undefined,{authorization:basic('editor','wrong')}))).status,401);
+assert.equal((await app(req('/api/project',undefined,{authorization:'Bearer invalid'}))).status,401);
 assert.equal((await app(req('/login'))).status,303);
 assert.throws(()=>parseLiteral('{x: fetch(1)}'));globalThis.fetch=realFetch;
 console.log('Render login, protected routes, token isolation, validation, atomic commit, reload and concurrent-edit guard all passed (mock GitHub writes).');
