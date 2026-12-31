@@ -21,27 +21,19 @@ globalThis.fetch=async(input,opt={})=>{
  if(p.endsWith('/git/refs/heads/main')&&verb==='PATCH'){assert.equal(body.force,false);for(const x of pendingTree){plaintext.set(x.path,x.content);blobs[x.path]=await blobHash(x.content);}head=pendingCommit;tree='d'.repeat(40);commits++;return good({object:{sha:head}});}
  throw Error('Unexpected mock fetch '+verb+' '+p);
 };
-let cookie='';
-const req=(p,data,options={})=>{const h={cookie:options.cookie??cookie};if(data!==undefined){if(options.origin!==undefined)h.origin=options.origin;else h.origin=origin;if(options.fetchSite)h['sec-fetch-site']=options.fetchSite;h['content-type']=options.form?'application/x-www-form-urlencoded':'application/json';if(!options.form)h['x-editor']='1'}
- return new Request(origin+p,{method:data===undefined?'GET':'POST',headers:h,body:data===undefined?undefined:options.form?data:JSON.stringify(data)});};
+let authorization='';
+const basic=(user,pass)=>'Basic '+Buffer.from(user+':'+pass,'utf8').toString('base64');
+const req=(p,data,options={})=>{
+ const h={authorization:options.authorization??authorization};
+ if(data!==undefined){h.origin=options.origin??origin;if(options.fetchSite)h['sec-fetch-site']=options.fetchSite;h['content-type']='application/json';h['x-editor']='1'}
+ return new Request(origin+p,{method:data===undefined?'GET':'POST',headers:h,body:data===undefined?undefined:JSON.stringify(data)});
+};
 assert.equal((await app(req('/health'))).status,200);
-assert.equal((await app(req('/editor'))).headers.get('location'),'/login');
+const unauth=await app(req('/editor'));assert.equal(unauth.status,401);assert(unauth.headers.get('www-authenticate').includes('Basic'));
 assert.equal((await app(req('/api/project'))).status,401);
-async function beginLogin(){
- const response=await app(req('/login',undefined,{cookie:''}));assert.equal(response.status,200);
- const html=await response.text(),csrf=html.match(/name="csrf" value="([^"]+)"/)?.[1];
- assert(csrf);return {csrf,cookie:response.headers.get('set-cookie').split(';')[0]};
-}
-let challenge=await beginLogin();
-const form=(password,c)=>new URLSearchParams({password,csrf:c.csrf}).toString();
-assert.equal((await app(req('/login',form(password,challenge),{form:true,cookie:'',origin:'null'}))).status,403);
-assert.equal((await app(req('/login',form(password,challenge),{form:true,cookie:challenge.cookie,origin:'https://evil.example'}))).status,403);
-assert.equal((await app(req('/login',form('wrong',challenge),{form:true,cookie:challenge.cookie,origin:'null'}))).status,401);
-challenge=await beginLogin();
-// Browser privacy modes may strip or serialize Origin as "null". The signed
-// same-site form nonce + cookie still verify; no password check can be bypassed.
-const login=await app(req('/login',form(password,challenge),{form:true,cookie:challenge.cookie,origin:'null',fetchSite:'same-origin'}));assert.equal(login.status,303);
-const setCookie=login.headers.get('set-cookie');assert(setCookie.includes('HttpOnly')&&setCookie.includes('Secure')&&setCookie.includes('SameSite=Strict'));cookie=setCookie.split(';')[0];
+assert.equal((await app(req('/editor',undefined,{authorization:basic('editor','wrong')}))).status,401);
+authorization=basic('editor',password);
+// Browser Basic auth works without any cookie or login form.
 assert.equal((await app(req('/editor'))).status,200);
 assert.equal((await app(req('/.env'))).status,404);
 assert.equal((await app(req('/tools/editor/render-backend.mjs'))).status,404);
@@ -54,7 +46,7 @@ let result=await app(req('/api/project',project));const save=await result.json()
 assert.equal((await app(req('/api/project',old))).status,409);
 let newest=await (await app(req('/api/project'))).json();
 assert.equal(newest.chapters['A1.js'].title,project.chapters['A1.js'].title);assert.equal(newest.versions['A1.js'],save.versions['A1.js']);race=true;newest.chapters['A1.js'].title+=' new test';assert.equal((await app(req('/api/project',newest))).status,409);assert.equal(commits,1);
-assert.equal((await app(req('/api/project',undefined,{cookie:cookie+'x'}))).status,401);
-assert.equal((await app(req('/logout','',{form:true}))).status,303);
+assert.equal((await app(req('/api/project',undefined,{authorization:basic('editor','wrong')}))).status,401);
+assert.equal((await app(req('/login'))).status,303);
 assert.throws(()=>parseLiteral('{x: fetch(1)}'));globalThis.fetch=realFetch;
 console.log('Render login, protected routes, token isolation, validation, atomic commit, reload and concurrent-edit guard all passed (mock GitHub writes).');

@@ -73,7 +73,7 @@ async function bounded(req,limit){
 async function jsonBody(req,limit=5e6){try{return JSON.parse(td.decode(await bounded(req,limit)));}catch(e){if(e.status)throw e;throw error('JSON 형식 오류');}}
 function checkPost(req){
  const origin=req.headers.get('origin');
- const same=origin&&origin!=='null'?origin===new URL(req.url).origin:req.headers.get('sec-fetch-site')==='same-origin';
+ const same=origin&&origin!=='null'?origin===new URL(req.url).origin:req.headers.get('sec-fetch-site')!=='cross-site';
  if(req.headers.get('x-editor')!=='1'||!same)throw error('편집기에서만 요청할 수 있습니다.',403);
 }
 const ENGINE_PATHS=['index.html','js/rules.js','js/time.js','data/art.js','data/common.js','data/gear.js','js/shop.js','js/chapter.js','js/encounter.js','js/inventory.js','js/gear.js','js/traits.js','js/state.js','js/battle.js','js/reach.js','js/wander.js','data/wander.js','js/companion.js','data/companions.js','js/text-fx.js','js/validate.js'];
@@ -247,7 +247,7 @@ async function handle(req,token){
  let text=fs.readFileSync(f,'utf8');
  if(page==='/tools/editor/index.html'){
   text=text.replace('</head>','<link rel="stylesheet" href="/tools/editor/render-mobile.css"></head>')
-    .replace('<div id="body">','<div id="cloud-bar"><span id="gh-status" role="status">GitHub 저장소 연결 · Render</span><a href="/?game=1" target="_blank" rel="noopener">게임 실행</a><a href="https://github.com/KmYgGu/TextRPG/commits/main" target="_blank" rel="noopener">저장 이력</a><form method="post" action="/logout"><button type="submit">로그아웃</button></form></div>\n<div id="body">')
+    .replace('<div id="body">','<div id="cloud-bar"><span id="gh-status" role="status">GitHub 저장소 연결 · Render</span><a href="/?game=1" target="_blank" rel="noopener">게임 실행</a><a href="https://github.com/KmYgGu/TextRPG/commits/main" target="_blank" rel="noopener">저장 이력</a><span>개인 브라우저 인증</span></div>\n<div id="body">')
     .replace('<script src="/tools/editor/raw.js"></script>','<script src="/tools/editor/render-literal.js"></script>\n<script src="/tools/editor/raw.js"></script>');
  }
  if(page==='/tools/editor/raw.js'){text=text.replace(/const v = new Function\([^\n]+\n\s*return JSON.parse\(JSON.stringify\(v === undefined \? null : v\)\);/,'return parseLiteral(text);');}
