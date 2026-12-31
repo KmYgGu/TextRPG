@@ -550,7 +550,7 @@
     const choice = (i) => {
       const c = sc.choices[i], key = `w:c:${curKey()}:${i}`, isOpen = more.has(key);
       const toggle = () => { if (isOpen) more.delete(key); else more.add(key); draw(); };
-      const inp = h('input', { class: 'wchoice', value: c.t || '', placeholder: '선택지 글', oninput: (e) => { c.t = e.target.value; touch(); } });
+      const inp = h(document.body.classList.contains('render-mobile') ? 'textarea' : 'input', { class: 'wchoice', rows: 2, value: c.t || '', placeholder: '선택지 글', oninput: (e) => { c.t = e.target.value; touch(); } });
       inp.dataset.choice = i;
       const panel = isOpen ? h('div', { class: 'sub' }) : null;
       if (panel) { choiceBody(sc, i, panel); panel.append(h('div', { class: 'row' }, btn('닫기', toggle))); }
@@ -564,7 +564,7 @@
       h('div', { class: 'row' }, h('select', { onchange: (e) => { delete sc.death; delete sc.end; if (e.target.value === 'death') sc.death = ''; if (e.target.value === 'end') sc.end = ''; touch(true); } }, [['none', '선택지로 이어진다'], ['death', '여기서 죽는다'], ['end', '장이 끝난다']].map(x => h('option', { value: x[0], selected: x[0] === kind }, x[1]))),
         kind === 'death' ? selectFrom(keys(R.DEATHS), sc.death, (v) => { sc.death = v; touch(); }, k => R.DEATHS[k].name) : kind === 'end' ? selectFrom(keys(R.ENDS), sc.end, (v) => { sc.end = v; touch(); }, k => R.ENDS[k].name) : null),
       ...(kind === 'none' ? [h('div', { class: 'writer choices' }, (sc.choices || []).map((_, i) => choice(i))),
-        h('div', { class: 'row' }, btn('＋ 선택지', () => { (sc.choices = sc.choices || []).push({ t: '', go: '' }); touch(true); const all = document.querySelectorAll('#form input.wchoice'); if (all.length) all[all.length - 1].focus(); }, ''), h('span', { class: 'hint' }, '선택지 글을 쓰고 [＋ 붙이기]로 갈 곳·효과·조건을 고른다. 빨간 표시는 아직 정하지 않은 것.'))] : [])];
+        h('div', { class: 'row' }, btn('＋ 선택지', () => { (sc.choices = sc.choices || []).push({ t: '', go: '' }); touch(true); const all = document.querySelectorAll('#form .wchoice'); if (all.length) all[all.length - 1].focus(); }, ''), h('span', { class: 'hint' }, '선택지 글을 쓰고 [＋ 붙이기]로 갈 곳·효과·조건을 고른다. 빨간 표시는 아직 정하지 않은 것.'))] : [])];
   }
   // 글 칸 안 글자 위치의 화면 좌표(같은 모양의 숨은 칸에 그 앞 글을 써 보고 잰다)
   function caretXY(ta, pos) {

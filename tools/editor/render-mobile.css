@@ -2,26 +2,85 @@
 #cloud-bar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:6px 10px;border-bottom:1px solid var(--line);font-size:14px;flex:none}
 #cloud-bar a{color:inherit;border:1px solid var(--line);border-radius:5px;padding:6px 10px;text-decoration:none}
 
-@media(max-width:700px){
-  html,body{height:100%;overflow:hidden}
-  header{flex-wrap:wrap;gap:5px;padding:6px;max-height:40vh;overflow-y:auto}
-  header strong{font-size:16px}header #tabs{order:3;display:flex;overflow-x:auto;flex:1 0 100%;white-space:nowrap}
-  header #state{flex:1 1 100%;order:5;font-size:12px;white-space:normal}
-  header #chapter{max-width:65vw;min-height:36px}
-  header button,header select{font-size:14px;min-height:36px}
-  #body{display:flex!important;flex-direction:column;overflow:hidden;min-height:0}
-  #side{max-height:23vh;min-height:70px;overflow:auto;flex:0 1 auto}
-  #form{min-width:0;min-height:0;flex:1 1 auto;overflow:auto}
-  #form textarea,#form select,#form input,dialog textarea,dialog input,dialog select{font-size:16px;max-width:100%;box-sizing:border-box}
-  .row{flex-wrap:wrap}
-  #form button,#side button{min-height:36px}
-  #cloud-bar{padding:5px 7px}
-  #cloud-bar a{padding:5px 8px;font-size:13px}
-  dialog{max-width:calc(100vw - 14px)!important;max-height:90dvh!important}
-  .flowing #body{display:flex!important}.flowing #form{overflow:hidden}
+/* On narrow screens, show one working area at a time instead of stacking panes. */
+#mobile-nav, .mobile-meta-toggle, .mobile-body-label, .mobile-setting-toggle { display:none }
+@media(max-width:760px){
+  html,body { width:100%; height:100%; overflow:hidden }
+  body.render-mobile { height:var(--mobile-height,100dvh); min-height:0; font-size:16px; }
+  body.render-mobile header { flex:none; display:grid; grid-template-columns:minmax(0,1fr) auto auto auto; gap:6px 8px; padding:8px 12px 6px; align-items:center; background:var(--panel); max-height:none; overflow:visible }
+  body.render-mobile header > *,body.render-mobile header #tabs { display:none }
+  body.render-mobile header > strong { display:block; grid-column:1; font-size:17px; line-height:1.3 }
+  body.render-mobile header #undo,body.render-mobile header #redo,body.render-mobile header #save { display:block; grid-row:1; min-height:42px; padding:6px 10px; font-size:16px; white-space:nowrap }
+  body.render-mobile header #undo { grid-column:2 } body.render-mobile header #redo { grid-column:3 } body.render-mobile header #save { grid-column:4 }
+  body.render-mobile header #state { display:block; grid-column:1/-1; grid-row:2; font-size:12px; margin:0; line-height:1.4; white-space:normal }
+  body.render-mobile[data-mobile-pane="list"] header #chapter { display:block; grid-column:1/-1; grid-row:3; width:100%; min-height:44px; font-size:16px }
+  body.render-mobile #cloud-bar { display:none }
+  body.render-mobile #body { flex:1; display:flex!important; flex-direction:column; min-height:0; overflow:hidden; width:100% }
+  body.render-mobile #body > #side,body.render-mobile #body > #form,body.render-mobile #body > #tree,body.render-mobile #body > #peek { display:none!important; flex:1 1 auto; width:100%; max-width:100%; min-height:0; max-height:none; overflow-y:auto; overflow-x:hidden; border:0; padding:12px; scroll-padding:12px; overscroll-behavior-y:contain }
+  body.render-mobile[data-mobile-pane="list"] #body > #side,
+  body.render-mobile[data-mobile-pane="edit"] #body > #form,
+  body.render-mobile[data-mobile-pane="peek"] #body > #peek,
+  body.render-mobile[data-mobile-pane="tree"] #body > #tree { display:block!important }
+  body.render-mobile.flowing[data-mobile-pane="edit"] #body > #form { display:flex!important; padding:0; overflow:hidden }
+  body.render-mobile #mobile-nav { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); flex:none; gap:2px; padding:5px 6px calc(5px + env(safe-area-inset-bottom)); border-top:1px solid var(--line); background:var(--panel); }
+  #mobile-nav button { min-width:0; min-height:48px; border:0; font-size:13px; line-height:1.15; border-radius:7px; padding:4px 2px; color:var(--dim); background:transparent; }
+  #mobile-nav button span { display:block; font-size:20px; margin-bottom:3px; font-weight:500; }
+  #mobile-nav button[aria-pressed="true"] { background:#e5eef6; color:#214e78; font-weight:700 }
+  body.render-mobile.keyboard-open #mobile-nav { display:none }
+  body.render-mobile[data-mobile-pane="menu"] #body { display:none!important }
+  body.render-mobile[data-mobile-pane="menu"] header { flex:1 1 0; overflow-y:auto; display:flex; align-content:flex-start; align-items:center; gap:10px; padding:12px; }
+  body.render-mobile[data-mobile-pane="menu"] header > :not([hidden]) { display:block; }
+  body.render-mobile[data-mobile-pane="menu"] header > strong { flex:1 1 100%; font-size:20px }
+  body.render-mobile[data-mobile-pane="menu"] header #state { flex:1 1 100%; }
+  body.render-mobile[data-mobile-pane="menu"] header #chapter { flex:1 1 100%; width:100%; min-height:44px; font-size:16px }
+  body.render-mobile[data-mobile-pane="menu"] header #tabs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); flex:1 1 100%; gap:7px; order:1; }
+  body.render-mobile[data-mobile-pane="menu"] header #tabs button { min-height:46px; font-size:16px; padding:7px; white-space:normal }
+  body.render-mobile[data-mobile-pane="menu"] header > button { flex:1 1 42%; min-height:44px; font-size:16px; }
+  body.render-mobile[data-mobile-pane="menu"] #cloud-bar { display:flex; padding:10px 12px; gap:8px; }
+  body.render-mobile[data-mobile-pane="menu"] #gh-status { flex:1 1 100% }
+  #cloud-bar a,#cloud-bar button { min-height:42px; display:flex; align-items:center }
+  body.render-mobile #side { background:var(--bg); }
+  body.render-mobile #side #find { width:100%; min-height:46px; font-size:16px; }
+  body.render-mobile #side .item,body.render-mobile #side .fhead { display:block; min-height:46px; line-height:1.45; padding:9px 10px; font-size:16px; border-radius:6px; overflow-wrap:anywhere; }
+  body.render-mobile #side .item:not(.on) { background:var(--panel); border-bottom:1px solid var(--line); }
+  body.render-mobile #side .item small { display:block; margin-left:0; font-size:12px; }
+  body.render-mobile #side .nest { margin-left:6px; padding-left:5px; }
+  body.render-mobile #form { padding:12px; background:var(--bg); }
+  body.render-mobile #form > *,body.render-mobile #form .row > *,body.render-mobile #form .cardtop > *,body.render-mobile #tree *,body.render-mobile dialog .row > * { min-width:0; max-width:100%; }
+  body.render-mobile #form .row,body.render-mobile #form .cardtop,body.render-mobile dialog .row { flex-wrap:wrap; gap:8px; }
+  body.render-mobile #form .row > label { flex-basis:100%; min-width:0; }
+  body.render-mobile #form .row > input.grow,body.render-mobile #form .row > select.grow { flex:1 1 100%; width:100%; }
+  body.render-mobile #form :is(textarea,select,input),body.render-mobile #side :is(input,select),body.render-mobile dialog :is(textarea,select,input) { font-size:16px; max-width:100%; box-sizing:border-box }
+  body.render-mobile #form :is(input,select):not([type=checkbox]):not([type=radio]):not([type=range]),body.render-mobile #side :is(input,select),body.render-mobile dialog :is(input,select):not([type=checkbox]):not([type=radio]) { min-height:42px; }
+  body.render-mobile #form button,body.render-mobile #side button,body.render-mobile #tree button,body.render-mobile dialog button { min-height:42px; font-size:14px; max-width:100%; white-space:normal; }
+  body.render-mobile #form input[type=checkbox],body.render-mobile #form input[type=radio] { width:20px; height:20px; flex:none; }
+  body.render-mobile #form .writer { padding:12px; margin:8px 0; border-radius:10px; }
+  body.render-mobile #form .wblock { margin:0; padding:8px 0 10px 6px; border-bottom:1px solid var(--line); }
+  body.render-mobile #form .wblock:last-child { border-bottom:0; }
+  body.render-mobile #form .wpara { font:18px/1.85 system-ui,"Malgun Gothic",sans-serif; min-height:3.1em; width:100%; white-space:pre-wrap; overflow-wrap:anywhere; padding:3px 1px; field-sizing:content; resize:vertical; }
+  body.render-mobile #form textarea:not(.raw):not(.script):not(.wpara) { font:16px/1.75 system-ui,sans-serif; min-height:3.5em; }
+  body.render-mobile #form .wline .row { align-items:center; }
+  body.render-mobile #form .wchoice { flex:1 1 calc(100% - 30px); width:calc(100% - 30px); font:16px/1.65 system-ui,sans-serif; min-height:2.8em; padding:6px; white-space:pre-wrap; overflow-wrap:anywhere; field-sizing:content; border:1px solid var(--line); border-radius:6px; }
+  body.render-mobile #form .wtools { gap:6px; }
+  body.render-mobile #form .modes { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; }
+  body.render-mobile #form .modes button { font-size:13px; padding:6px 3px; }
+  body.render-mobile .mobile-meta-toggle,body.render-mobile .mobile-setting-toggle { display:block; width:100%; text-align:left; margin:8px 0; color:var(--accent); font-weight:600; }
+  body.render-mobile .mobile-body-label { display:block; font-size:17px; margin:20px 0 6px; color:var(--ink); }
+  body.render-mobile #form .mobile-collapsed { display:none!important; }
+  body.render-mobile #form .raw,body.render-mobile #form .script { font-size:16px; max-width:100%; }
+  body.render-mobile #peek { font:18px/1.9 system-ui,"Malgun Gothic",sans-serif; padding:18px 16px!important; }
+  body.render-mobile #peek h2 { font-size:22px; line-height:1.4; margin-bottom:18px; }
+  body.render-mobile #peek p { margin:0 0 1em; overflow-wrap:anywhere; }
+  body.render-mobile #peek .go { min-height:48px; padding:10px; font-size:16px; }
+  body.render-mobile #tree { font-size:15px; }
+  body.render-mobile #tree .tnode { padding:8px; line-height:1.4; }
+  body.render-mobile .flowbar { padding:8px; max-height:35%; overflow:auto; }
+  body.render-mobile .paths { width:min(17rem,85%); max-height:60%; }
+  body.render-mobile .suggest { max-width:100%; }
+  body.render-mobile dialog.work { width:calc(100% - 14px); max-height:90dvh; padding:12px; overflow:auto; }
+  body.render-mobile dialog.work .grid,body.render-mobile .bt-grid { grid-template-columns:minmax(0,1fr); }
 }
 
-@media(prefers-color-scheme:dark){}
 
 #cloud-bar form{margin:0}#gh-status{color:#246b46;font-weight:600}#cloud-bar button{padding:6px 10px}
 @media(prefers-color-scheme:dark){#gh-status{color:#8fcba5}}

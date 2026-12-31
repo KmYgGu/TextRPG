@@ -27,11 +27,11 @@ const req=(p,data,options={})=>{
  if(data!==undefined){h.origin=options.origin??origin;if(options.fetchSite)h['sec-fetch-site']=options.fetchSite;h['content-type']='application/json';h['x-editor']='1'}
  return new Request(origin+p,{method:data===undefined?'GET':'POST',headers:h,body:data===undefined?undefined:JSON.stringify(data)});
 };
-assert.equal((await app(req('/health'))).status,200);
+const health=await app(req('/health'));assert.equal(health.status,200);assert.equal(health.headers.get('X-TextRPG-UI'),'mobile-v2');
 assert.equal((await app(req('/api/project'))).status,401);
 assert.equal((await app(req('/api/login',{password:'wrong'}))).status,401);
 const login=await app(req('/api/login',{password,remember:true}));assert.equal(login.status,200);const auth=await login.json();assert(auth.token&&auth.expires>Date.now());authorization='Bearer '+auth.token;
-const editor=await app(req('/editor'));assert.equal(editor.status,200);assert((await editor.text()).includes('/tools/editor/render-auth.js'));
+const editor=await app(req('/editor'));assert.equal(editor.status,200);const editorPage=await editor.text();assert(editorPage.includes('/tools/editor/render-auth.js'));assert(editorPage.includes('/tools/editor/render-mobile.js'));assert(editorPage.includes('interactive-widget=resizes-content'));assert.equal((await app(req('/tools/editor/render-mobile.js'))).status,200);
 assert.equal((await app(req('/.env'))).status,404);
 assert.equal((await app(req('/tools/editor/render-backend.mjs'))).status,404);
 const raw=await (await app(req('/tools/editor/raw.js'))).text();assert(!raw.includes('new Function('));assert(raw.includes('return parseLiteral(text)'));

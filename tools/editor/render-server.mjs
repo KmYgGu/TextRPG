@@ -25,7 +25,7 @@ function createApp(config,handler=handleRender){
  let failures=[];
  return async function app(req){
   const url=new URL(req.url),p=url.pathname;
-  if(p==='/health'&&req.method==='GET')return respond('ok',200,{'Content-Type':'text/plain','X-TextRPG-Auth':'password-v4'});
+  if(p==='/health'&&req.method==='GET')return respond('ok',200,{'Content-Type':'text/plain','X-TextRPG-Auth':'password-v4','X-TextRPG-UI':'mobile-v2'});
   if(!valid)return json({error:'Render 환경 변수 GITHUB_TOKEN, EDITOR_PASSWORD와 SESSION_SECRET을 확인하세요.'},503);
   if(p==='/api/login'&&req.method==='POST'){
    // No cookies or ambient credentials. The password is the only user input;
