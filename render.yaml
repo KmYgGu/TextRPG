@@ -1,0 +1,33 @@
+services:
+  - type: web
+    name: textrpg-private-editor
+    runtime: node
+    plan: free
+    branch: main
+    buildCommand: node --version
+    startCommand: node tools/editor/render-server.mjs
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    buildFilter:
+      paths:
+        - render.yaml
+        - index.html
+        - style.css
+        - fx.css
+        - js/**
+        - tools/editor/**
+        - data/art.js
+        - data/common.js
+        - data/gear.js
+        - data/origins.js
+        - data/companions.js
+        - data/wander.js
+    envVars:
+      - key: NODE_VERSION
+        value: "24.24.0"
+      - key: GITHUB_TOKEN
+        sync: false
+      - key: EDITOR_PASSWORD
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
